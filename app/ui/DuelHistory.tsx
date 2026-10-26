@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { duelHistory, type DuelHistoryRow } from "./duel-client";
 import { tr, type Lang } from "./i18n";
 import { shortDateTime } from "./dates";
+import { ratingColor } from "./rating";
 
 const T = {
   uz: {
@@ -97,13 +98,15 @@ export function DuelTable({
                 {row.opponent_is_bot ? (
                   <span>{t.bot} <span className="tag feed-me-tag">{t.botMode}</span></span>
                 ) : row.opponent_username ? (
-                  <button className="link-btn" onClick={() => onOpenPerson(row.opponent_username!)}>
+                  // The opponent wears their tier colour, as on the leaderboard,
+                  // rather than the link green every name used to share.
+                  <button className="link-btn" style={{ color: ratingColor(row.opponent_rating) }} onClick={() => onOpenPerson(row.opponent_username!)}>
                     {row.opponent || row.opponent_username}
                   </button>
                 ) : (
-                  <span className="muted">{row.opponent || "—"}</span>
+                  <span style={{ color: ratingColor(row.opponent_rating) }}>{row.opponent || "—"}</span>
                 )}
-                <small className="muted mono dh-elo"> · {row.opponent_rating} Elo</small>
+                <small className="muted mono dh-elo"> · <span style={{ color: ratingColor(row.opponent_rating) }}>{row.opponent_rating}</span> Elo</small>
               </td>
               <td className="mono dh-score">{row.my_score} : {row.opp_score}</td>
               <td className="dh-res">
