@@ -37,6 +37,11 @@ import { searchPeople } from "./session";
 import { noCopy, COPYABLE } from "./no-copy";
 import { ratingColor } from "./rating";
 
+/* A player's Elo in their tier colour, as on the leaderboard; nothing to
+   colour while the rating has not arrived. */
+const tierColor = (rating?: number | null) =>
+  rating == null ? undefined : { color: ratingColor(rating) };
+
 const DUEL_NO_COPY = noCopy(".sample");
 
 type Lang = "uz" | "en";
@@ -299,7 +304,7 @@ export function ChallengeOverlay({
           <span>
             <b>{challenge.from.display_name || challenge.from.username}</b>
             <br />
-            <span className="muted">@{challenge.from.username} · {challenge.from.duel_rating} Elo</span>
+            <span className="muted">@{challenge.from.username} · <span style={tierColor(challenge.from.duel_rating)}>{challenge.from.duel_rating}</span> Elo</span>
           </span>
           <svg className="challenge-ring" viewBox="0 0 60 60" aria-hidden>
             <circle cx="30" cy="30" r="26" fill="none" stroke="var(--line)" strokeWidth="5" />
@@ -700,7 +705,7 @@ function FriendDuelPanel({ lang, signed, needAuth, onPending }: { lang: Lang; si
                       <small>@{x.username}</small>
                     </span>
                     {x.friend && <i className="friend-suggest-tag">{t.friendTag}</i>}
-                    <span className="mono muted">{x.duel_rating}</span>
+                    <span className="mono" style={tierColor(x.duel_rating)}>{x.duel_rating}</span>
                   </li>
                 )) : <li className="friend-suggest-empty">{t.friendNone}</li>}
               </ul>
@@ -768,7 +773,7 @@ export function FriendInviteOverlay({
           <span>
             <b>{who}</b>
             <br />
-            <span className="muted">@{invite.from.username} · {invite.from.duel_rating} Elo</span>
+            <span className="muted">@{invite.from.username} · <span style={tierColor(invite.from.duel_rating)}>{invite.from.duel_rating}</span> Elo</span>
           </span>
           <svg className="challenge-ring" viewBox="0 0 60 60" aria-hidden>
             <circle cx="30" cy="30" r="26" fill="none" stroke="var(--line)" strokeWidth="5" />
@@ -898,7 +903,7 @@ function Arena({
           <span className="duel-face" aria-hidden>{(me?.display_name || me?.username || "?").slice(0, 1).toUpperCase()}</span>
           <span className="duel-side-copy">
             <span className="duel-who">{t.you}</span>
-            <span className="duel-elo">{me?.rating ?? "—"} Elo</span>
+            <span className="duel-elo"><span style={tierColor(me?.rating)}>{me?.rating ?? "—"}</span> Elo</span>
           </span>
           <span className="duel-score">{me?.score ?? 0}</span>
         </div>
@@ -920,7 +925,7 @@ function Arena({
           <span className="duel-score">{them?.score ?? 0}</span>
           <span className="duel-side-copy">
             <span className="duel-who">{them?.is_bot ? <BotName /> : nameOf(them)}</span>
-            <span className="duel-elo">{them?.rating ?? "—"} Elo</span>
+            <span className="duel-elo"><span style={tierColor(them?.rating)}>{them?.rating ?? "—"}</span> Elo</span>
           </span>
           <span className="duel-face" aria-hidden>{them?.is_bot ? "A" : nameOf(them).slice(0, 1).toUpperCase()}</span>
         </div>
@@ -1377,7 +1382,7 @@ function ResultScreen({
       <div className="result-score">{myScore} : {theirScore}</div>
       {note && <p className="notice notice-error result-why">{note}</p>}
       <p className="muted">
-        {t.you} {t.vs} {them?.is_bot ? <BotName /> : nameOf(them)} · {them?.rating ?? "—"} Elo
+        {t.you} {t.vs} {them?.is_bot ? <BotName /> : nameOf(them)} · <span style={tierColor(them?.rating)}>{them?.rating ?? "—"}</span> Elo
       </p>
 
       <div className="duel-stats">
