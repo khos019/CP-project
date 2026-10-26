@@ -35,6 +35,7 @@ import {
 import { fetchFriends, type FriendRow } from "./social";
 import { searchPeople } from "./session";
 import { noCopy, COPYABLE } from "./no-copy";
+import { ratingColor } from "./rating";
 
 const DUEL_NO_COPY = noCopy(".sample");
 
@@ -1019,7 +1020,7 @@ function Arena({
               {/* The opponent is a person against the clock, so the statement
                   cannot be copied out (no-copy.ts); the sample can. */}
               <div className="duel-problem" {...DUEL_NO_COPY}>
-              <span className="tag">{problem.id} · {t.diff[problem.difficulty] || problem.difficulty.toUpperCase()} · {problem.rating}</span>
+              <span className="tag">{problem.id} · {t.diff[problem.difficulty] || problem.difficulty.toUpperCase()} · <span style={{ color: ratingColor(problem.rating) }}>{problem.rating}</span></span>
               <h2>{lang === "uz" ? problem.uz : problem.en}</h2>
               {statement.status === "loading" ? (
                 <p className="muted">{tr(lang,"algoYolApp.yuklanmoqda")}</p>
