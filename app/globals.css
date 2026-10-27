@@ -6061,3 +6061,10 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .ex-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1001;padding:10px 16px;border-radius:12px;
  background:var(--ink);color:var(--surface);font-size:var(--t-sm);font-weight:600;box-shadow:var(--shadow)}
 .ex-lock-card h2{font-size:1.35rem}
+
+/* Sana + 24 soatlik vaqt (DateTime24). */
+.dt24{display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%}
+.dt24 input[type="date"]{flex:1 1 150px;min-width:0}
+.dt24-time{display:inline-flex;align-items:center;gap:4px;flex:none}
+.dt24-time select{width:auto;min-width:64px;font-variant-numeric:tabular-nums;font-family:var(--font-mono)}
+.dt24-time b{color:var(--muted)}

@@ -1092,5 +1092,6 @@
   "exam.lock_back": "Imtihonga qaytish",
   "exam.lock_count": "Chiqishlar soni: {n}",
   "exam.lock_on_d": "Ekran nazorati: imtihon oynasidan chiqishlar soni",
-  "exam.paste_blocked": "Imtihon rejimida kod qo‘yish (paste) o‘chirilgan."
+  "exam.paste_blocked": "Imtihon rejimida kod qo‘yish (paste) o‘chirilgan.",
+  "contests.ed_err_bad_start": "Boshlanish sanasi va vaqtini to‘liq kiriting."
 }

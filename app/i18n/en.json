@@ -1092,5 +1092,6 @@
   "exam.lock_back": "Back to the exam",
   "exam.lock_count": "Times left: {n}",
   "exam.lock_on_d": "Screen watch: times you left the exam window",
-  "exam.paste_blocked": "Pasting is disabled in exam mode."
+  "exam.paste_blocked": "Pasting is disabled in exam mode.",
+  "contests.ed_err_bad_start": "Enter the full start date and time."
 }

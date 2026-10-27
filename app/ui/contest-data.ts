@@ -129,7 +129,13 @@ export const toTashkentInput = (iso: string) => {
   const t = new Date(new Date(iso).getTime() + 5 * 3600_000);
   return t.toISOString().slice(0, 16);
 };
-export const fromTashkentInput = (value: string) => new Date(`${value}:00+05:00`).toISOString();
+/* Null while the field holds no whole date: typing "0" into its hour leaves the
+   input empty for a moment, and toISOString() on that throws — during render,
+   it took the whole page down to a blank screen. */
+export const fromTashkentInput = (value: string): string | null => {
+  const d = new Date(`${value}:00+05:00`);
+  return value && Number.isFinite(d.getTime()) ? d.toISOString() : null;
+};
 
 export const lasting = (minutes: number, lang: Lang) => {
   const h = Math.floor(minutes / 60), m = minutes % 60;

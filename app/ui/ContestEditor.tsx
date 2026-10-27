@@ -6,6 +6,7 @@ import { MathText } from "./math-text";
 import { ratingColor } from "./rating";
 import { ownerRpc, toTashkentInput, fromTashkentInput, lasting, type StaffMember } from "./contest-data";
 import { searchPeople, type Person } from "./session";
+import { DateTime24 } from "./DateTime24";
 
 /* The owner's contest editor: /contests/new and /contests/<slug>/edit.
  *
@@ -282,6 +283,8 @@ export function ContestEditor({ lang, slug, isOwner, onDone, onCancel, onDeleted
 
   const save = async () => {
     if (blocking.length) { setMessage({ tone: "bad", text: tr(lang, "contests.ed_fix_first", { n: blocking.length }) }); return; }
+    const startsAt = fromTashkentInput(draft.starts);
+    if (!startsAt && !archive) { setMessage({ tone: "bad", text: tr(lang, "contests.ed_err_bad_start") }); return; }
     setSaving(true);
     setMessage(null);
     if (archive && slug) {
@@ -295,7 +298,7 @@ export function ContestEditor({ lang, slug, isOwner, onDone, onCancel, onDeleted
     }
     const payload = {
       slug: draft.slug, title_uz: draft.title_uz.trim(), title_en: draft.title_en.trim(), description: draft.description.trim(),
-      starts_at: fromTashkentInput(draft.starts), duration_minutes: draft.duration, penalty_minutes: draft.penalty, hidden: draft.hidden,
+      starts_at: startsAt, duration_minutes: draft.duration, penalty_minutes: draft.penalty, hidden: draft.hidden,
       problems: draft.problems.map((p) => ({
         idx: p.idx, title_uz: p.title_uz.trim(), title_en: p.title_en.trim(), rating: p.rating,
         statement: p.statement, input_spec: p.input_spec, output_spec: p.output_spec, notes: p.notes, en: p.en,
@@ -437,7 +440,7 @@ function RoundSettings({ lang, draft, set, slugTouched, onSlugTouched, canDelete
           onChange={(e) => { onSlugTouched(); set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }); }} />
       </Field>
       <Field label={tr(lang, "contests.ed_starts")} hint={tr(lang, "contests.ed_starts_hint")}>
-        <input type="datetime-local" value={draft.starts} disabled={archive} onChange={(e) => set({ starts: e.target.value })} />
+        <DateTime24 value={draft.starts} disabled={archive} onChange={(v) => set({ starts: v })} label={tr(lang, "contests.ed_starts")} />
       </Field>
       <Field label={tr(lang, "contests.ed_duration")} hint={ends ? tr(lang, "contests.ed_ends_at", { t: ends }) : undefined}>
         <span className="cxe-pair">

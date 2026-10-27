@@ -7,6 +7,7 @@ import { linkTo } from "./Chrome";
 import { ownerRpc, toTashkentInput, fromTashkentInput, when, lasting, phaseOf, windowOf, useNow, countdown, LANGS, type Phase } from "./contest-data";
 import { verdictLabel } from "./social-ui";
 import { xlsx } from "./xlsx";
+import { DateTime24 } from "./DateTime24";
 import { TIcon, I, rpcError, SubtaskTable, ErrorReport, SourceView } from "./teacher-ui";
 import {
   topicColor, posLabel,
@@ -170,14 +171,15 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
     else if (ready.length === draft.counts[x.id]) warnings.push(t("teacher.warn_same", { topic: x.title }));
     if (new Set(ready.map((p) => p.points)).size > 1) warnings.push(t("teacher.warn_points", { topic: x.title }));
   }
-  const started = id ? openedAt >= new Date(fromTashkentInput(draft.starts)).getTime() : false;
+  const startsAt = fromTashkentInput(draft.starts);
+  const started = id && startsAt ? openedAt >= new Date(startsAt).getTime() : false;
 
   const save = async () => {
-    if (!draft.title.trim() || !perStudent || busy) return;
+    if (!draft.title.trim() || !perStudent || !startsAt || busy) return;
     setBusy(true); setError(null);
     const got = await ownerRpc<{ id: string; code: string }>("teacher_exam_save", {
       p_id: id, p: {
-        title: draft.title.trim(), description: draft.description.trim(), starts_at: fromTashkentInput(draft.starts),
+        title: draft.title.trim(), description: draft.description.trim(), starts_at: startsAt,
         duration_minutes: draft.duration, late_join: draft.late_join, show_scores: draft.show_scores,
         slots: picked.map((x) => ({ topic_id: x.id, count: draft.counts[x.id] })),
       },
@@ -224,8 +226,9 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
           <div className="tc-row">
             <label className="tc-field">
               <span>{t("teacher.exam_start")}</span>
-              <input type="datetime-local" value={draft.starts} onChange={(e) => set({ starts: e.target.value })} />
-              <small className="muted">{t("teacher.tashkent_time")}</small>
+              <DateTime24 value={draft.starts} onChange={(v) => set({ starts: v })} label={t("teacher.exam_start")} />
+              {startsAt ? <small className="muted">{t("teacher.tashkent_time")}</small>
+                : <small className="field-error">{t("teacher.err_bad_start")}</small>}
             </label>
             <label className="tc-field">
               <span>{t("teacher.exam_duration")}</span>
@@ -291,7 +294,7 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
           {warnings.length > 0 && <ul className="tc-issues">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
           <p className="muted tc-small"><TIcon d={I.shuffle} size={13} /> {t("teacher.random_explain")}</p>
           {error && <div className="notice notice-error">{error}</div>}
-          <button type="button" className="primary tc-save" disabled={busy || !draft.title.trim() || !perStudent} onClick={() => void save()}>
+          <button type="button" className="primary tc-save" disabled={busy || !draft.title.trim() || !perStudent || !startsAt} onClick={() => void save()}>
             {busy ? t("teacher.saving") : id ? t("teacher.save") : t("teacher.exam_create")}
           </button>
           {id && <button type="button" className="pill danger tc-save" onClick={() => void remove()}><TIcon d={I.trash} />{t("teacher.exam_delete")}</button>}
