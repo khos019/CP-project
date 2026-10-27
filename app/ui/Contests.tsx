@@ -16,7 +16,6 @@ import {
   type Load, type Registrant, type Invitation, type ContestSummary, type ContestProblem, type StandingRow, type Standings, type Attempt, type Phase,
 } from "./contest-data";
 import { ContestEditor } from "./ContestEditor";
-import { ExamCodeBox } from "./teacher-ui";
 import { ContestProblemPage } from "./ContestProblem";
 
 /* Rounds and their standings.
@@ -72,7 +71,7 @@ const titleOf = (lang: Lang, x: { title_uz: string; title_en: string }) => (lang
    problem (/p/<idx>), "edit" the owner's editor. */
 export type ContestTab = "problems" | "standings" | "status" | "registrants" | "problem" | "edit";
 
-export function Contests({ lang, slug, tab, problemIdx, isOwner, canCreate, signed, onTab, onOpenContest, onOpenList, onOpenSubmissions, onOpenProblem, onOpenContestProblem, onEdit, onSignIn, onPractice, isTeacher, onTeacher, onOpenExam }: {
+export function Contests({ lang, slug, tab, problemIdx, isOwner, canCreate, signed, onTab, onOpenContest, onOpenList, onOpenSubmissions, onOpenProblem, onOpenContestProblem, onEdit, onSignIn, onPractice, isTeacher, onTeacher }: {
   lang: Lang;
   slug: string | null;
   tab: ContestTab;
@@ -91,10 +90,9 @@ export function Contests({ lang, slug, tab, problemIdx, isOwner, canCreate, sign
   onEdit: (slug: string) => void;
   onSignIn: () => void;
   onPractice?: () => void;
-  /** A school exam (085): teachers create them, students open one by its code. */
+  /** A school exam (085): teachers reach their exams from here; students only by link. */
   isTeacher?: boolean;
   onTeacher?: () => void;
-  onOpenExam?: (code: string) => void;
 }) {
   if (slug === "new" || (slug && tab === "edit")) {
     // Creating a round is the owner's. Editing one is also its co-authors'
@@ -108,16 +106,16 @@ export function Contests({ lang, slug, tab, problemIdx, isOwner, canCreate, sign
         onOpenList={onOpenList} onOpenSubmissions={onOpenSubmissions} onOpenProblem={onOpenProblem}
         onOpenContestProblem={(idx) => onOpenContestProblem(slug, idx)} onEdit={() => onEdit(slug)} onSignIn={onSignIn} />
     : <ContestList lang={lang} isOwner={isOwner} canCreate={canCreate} signed={signed} onSignIn={onSignIn} onOpenContest={onOpenContest} onNew={() => onEdit("new")} onPractice={onPractice}
-        isTeacher={isTeacher} onTeacher={onTeacher} onOpenExam={onOpenExam} />;
+        isTeacher={isTeacher} onTeacher={onTeacher} />;
 }
 
 /* ------------------------------------------------------------------ list */
 
 type Filter = "all" | Phase;
 
-function ContestList({ lang, isOwner, canCreate, signed, onSignIn, onOpenContest, onNew, onPractice, isTeacher, onTeacher, onOpenExam }: {
+function ContestList({ lang, isOwner, canCreate, signed, onSignIn, onOpenContest, onNew, onPractice, isTeacher, onTeacher }: {
   lang: Lang; isOwner: boolean; canCreate: boolean; signed: boolean; onSignIn: () => void;
-  isTeacher?: boolean; onTeacher?: () => void; onOpenExam?: (code: string) => void;
+  isTeacher?: boolean; onTeacher?: () => void;
   onOpenContest: (slug: string) => void; onNew: () => void; onPractice?: () => void;
 }) {
   const [load, setLoad] = useState<Load<ContestSummary[]>>({ state: "loading" });
@@ -178,13 +176,12 @@ function ContestList({ lang, isOwner, canCreate, signed, onSignIn, onOpenContest
   const addButton = canCreate && <a className="cx-add" href="/contests/new" onClick={linkTo(onNew)}>
     <CxIcon d={CX_PLUS} /><span>{tr(lang, "contests.add")}</span>
   </a>;
-  /* School exams (085) sit beside the rounds: a teacher's private exams are
-     one click away, and a student types the code the teacher gave. */
-  const examRow = onOpenExam && <div className="cx-exam-row">
-    <ExamCodeBox lang={lang} onOpen={onOpenExam} />
-    {isTeacher && onTeacher && <a className="cx-teacher-btn" href="/teacher/exams" onClick={linkTo(onTeacher)}>
+  /* A teacher's private exams (085) are one click away. Students never see
+     this: an exam is internal to a class and reached only by the teacher's link. */
+  const examRow = isTeacher && onTeacher && <div className="cx-exam-row">
+    <a className="cx-teacher-btn" href="/teacher/exams" onClick={linkTo(onTeacher)}>
       <CxIcon d={CX_LIST} /><span><b>{tr(lang, "teacher.contests_btn")}</b><small>{tr(lang, "teacher.contests_btn_d")}</small></span>
-    </a>}
+    </a>
   </div>;
   const head = <><header className="cx-hero">
     <div className="cx-hero-copy">

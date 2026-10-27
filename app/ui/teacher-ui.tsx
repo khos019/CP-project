@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { translator, type Lang } from "./i18n";
 import { verdictLabel } from "./social-ui";
 
@@ -54,18 +53,4 @@ export function SubtaskTable({ lang, rows }: { lang: Lang; rows: { n: number; po
       <td className="mono"><b>{r.ok ? r.points : 0}</b>/{r.points}</td>
     </tr>)}</tbody>
   </table>;
-}
-
-/* The "join by code" box on /contests: a student types what the teacher wrote
-   on the board. */
-export function ExamCodeBox({ lang, onOpen }: { lang: Lang; onOpen: (code: string) => void }) {
-  const t = translator(lang);
-  const [value, setValue] = useState("");
-  const clean = value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
-  return <form className="ex-codebox" onSubmit={(e) => { e.preventDefault(); if (clean.length >= 6) onOpen(clean); }}>
-    <span className="ex-codebox-ic"><TIcon d={I.exam} size={18} /></span>
-    <div className="ex-codebox-copy"><b>{t("exam.codebox_title")}</b><small className="muted">{t("exam.codebox_d")}</small></div>
-    <input value={clean} onChange={(e) => setValue(e.target.value)} placeholder="ABC123" aria-label={t("exam.codebox_title")} className="mono" />
-    <button type="submit" className="primary" disabled={clean.length < 6}>{t("exam.codebox_go")}</button>
-  </form>;
 }
