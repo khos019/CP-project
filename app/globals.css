@@ -6010,3 +6010,16 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .ex-wait{gap:var(--s3)}
 .ex-wait .cx-clock{margin-top:var(--s1)}
 .ex-work{align-items:start}
+
+/* Masalalar ro‘yxati sahifalari: 50 tadan. */
+.pb-pager{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s4)}
+.pb-pager-range{font-size:var(--t-xs);color:var(--muted)}
+.pb-pager-btns{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.pb-pager-btns button{min-width:36px;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface);
+ color:var(--ink);font:inherit;font-size:var(--t-sm);font-weight:650;font-variant-numeric:tabular-nums;cursor:pointer;
+ transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease)}
+.pb-pager-btns button:hover:not(:disabled){border-color:var(--line-strong);background:var(--surface-2)}
+.pb-pager-btns button.active{background:var(--green);border-color:var(--green);color:var(--surface)}
+.pb-pager-btns button:disabled{opacity:.35;cursor:not-allowed}
+.pb-pager-gap{min-width:20px;text-align:center;color:var(--dim)}
+@media(max-width:640px){.pb-pager{justify-content:center}.pb-pager-btns button{min-width:32px;height:34px;padding:0 8px}}

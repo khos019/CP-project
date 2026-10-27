@@ -124,14 +124,49 @@ const roleLabel=(role:Role,lang:Lang)=>role==="owner"?(tr(lang,"algoYolApp.ega_o
 /* The teacher's workspace (085) is open to teachers and the owner — not to admins (086). */
 const isTeacher=(role:Role)=>role==="teacher"||role==="owner";
 
-/* deepLink: the server is rendering some URL other than "/". It cannot tell
-   which screen that is (the path is read on mount), and what it used to send
-   was the home page — so a refresh on a contest showed the landing page for as
-   long as the bundle took to arrive, which on a phone looked like the site had
-   lost the page. Such a load now paints a spinner until the screen is known. */
-export function AlgoYolApp({deepLink=false}:{deepLink?:boolean}={}){
- const [booting,setBooting]=useState(deepLink);
- const [lang,setLang]=useState<Lang>("uz"),[view,setView]=useState<View>("home"),[filter,setFilter]=useState("all"),[code,setCode]=useState(()=>starterFor("cpp")),[codeLang,setCodeLang]=useState<"cpp20"|"python3">("cpp20"),[verdict,setVerdict]=useState(""),[selectedRoadmap,setSelectedRoadmap]=useState("foundations"),[selectedUnit,setSelectedUnit]=useState<string|null>(null),[activeProblem,setActiveProblem]=useState<BankProblem>(problems[0]); const t=copy[lang];
+/* A screen is a view plus whatever that view is *about*. Module level (not
+   inside the component) so the first render can be computed from the path the
+   server was asked for — see AlgoYolApp's `path`. */
+type Screen={view:View;roadmap:string;unit:string|null;person:string|null;problem:string|null;contest?:string|null;contestTab?:ContestTab;contestProblem?:string|null;sub?:string|null};
+const pathToScreen=(path:string):Screen=>{
+ const parts=path.split("/").filter(Boolean);
+ const base={roadmap:"foundations",unit:null,person:null,problem:null};
+ if(parts[0]==="roadmaps"&&parts[1])return {...base,view:"roadmap",roadmap:parts[1],unit:parts[2]||null};
+ if(parts[0]==="contests"){
+  if(parts[2]==="p"&&parts[3]&&!parts[4]&&/^[A-Za-z]$/.test(parts[3]))return {...base,view:"contests",contest:decodeURIComponent(parts[1]),contestTab:"problem",contestProblem:parts[3].toUpperCase()};
+  const tab=parts[2]===undefined?"problems":parts[2]==="standings"||parts[2]==="status"||parts[2]==="registrants"||parts[2]==="edit"?parts[2]:null;
+  return !tab||parts[3]||(parts[1]==="new"&&parts[2])?{...base,view:"notfound"}:{...base,view:"contests",contest:parts[1]?decodeURIComponent(parts[1]):null,contestTab:tab,contestProblem:null};
+ }
+ if(parts[0]==="teacher")return {...base,view:"teacher",sub:parts.slice(1).map(decodeURIComponent).join("/")||null};
+ if(parts[0]==="exam"&&parts[1]&&!parts[2])return {...base,view:"exam",sub:decodeURIComponent(parts[1]).toUpperCase()};
+ if(parts[0]==="u"&&parts[1])return {...base,view:parts[2]==="submissions"?"person-submissions":parts[2]==="duels"?"person-duels":parts[2]==="friends"?"person-friends":"person",person:decodeURIComponent(parts[1])};
+ if(parts[0]==="problem"&&parts[1]){
+  /* A link to a problem that is not in the bank is a 404, not problem number
+     one. Without this the screen showed whichever problem happened to be
+     first while the address still named the missing one — the same confusion
+     that openProblem exists to prevent. Matched case-insensitively so
+     /problem/a01 works, then normalised to the bank's own id. */
+  const asked=decodeURIComponent(parts[1]).toUpperCase();
+  const found=bankProblems.find(p=>p.id.toUpperCase()===asked);
+  if(found&&parts[2]&&parts[2]!=="submissions")return {...base,view:"notfound"};
+  return found?{...base,view:parts[2]==="submissions"?"problem-submissions":"problem",problem:found.id}:{...base,view:"notfound"};
+ }
+ const known:View[]=["home","roadmaps","problems","problem","duel","leaderboard","profile","auth","placement","admin","stats","users","messages","friends","submissions","site-submissions","duel-history","shop","playground"];
+ if(parts.length===0)return {...base,view:"home"};
+ const v=known.find(x=>x===parts[0]);
+ return {...base,view:v||"notfound"};
+};
+
+/* path: the address the server was asked for. It used to render "/" for every
+   URL and let the browser find the real screen on mount, so a refresh on
+   /contests or /roadmaps/graphs painted "Yuklanmoqda…" until the whole bundle
+   had arrived and run. Both sides now start from the same screen, and the
+   page is there before any JavaScript is. */
+export function AlgoYolApp({path="/"}:{path?:string}={}){
+ // The screen the address names, on the server and in the browser alike, so
+ // a deep link renders its page rather than a spinner until the bundle runs.
+ const [first]=useState(()=>pathToScreen(path));
+ const [lang,setLang]=useState<Lang>("uz"),[view,setView]=useState<View>(first.view),[filter,setFilter]=useState("all"),[code,setCode]=useState(()=>starterFor("cpp")),[codeLang,setCodeLang]=useState<"cpp20"|"python3">("cpp20"),[verdict,setVerdict]=useState(""),[selectedRoadmap,setSelectedRoadmap]=useState(first.roadmap),[selectedUnit,setSelectedUnit]=useState<string|null>(first.unit),[activeProblem,setActiveProblem]=useState<BankProblem>(()=>problems.find(p=>p.id===first.problem)??problems[0]); const t=copy[lang];
  // A stored token is not proof of an account: it can be expired or revoked.
  // The app stays in "loading" until Supabase confirms it, then commits to
  // exactly one of guest / authenticated. It never renders account-shaped UI
@@ -169,12 +204,12 @@ export function AlgoYolApp({deepLink=false}:{deepLink?:boolean}={}){
  // A UTC day carried from the statistics chart to the users page.
  const [usersDay,setUsersDay]=useState<string|null>(null);
  // The handle whose public profile is on screen.
- const [person,setPerson]=useState<string|null>(null);
- const [contest,setContest]=useState<string|null>(null);
- const [contestTab,setContestTab]=useState<ContestTab>("problems");
- const [contestProblem,setContestProblem]=useState<string|null>(null);
+ const [person,setPerson]=useState<string|null>(first.person);
+ const [contest,setContest]=useState<string|null>(first.contest??null);
+ const [contestTab,setContestTab]=useState<ContestTab>(first.contestTab??"problems");
+ const [contestProblem,setContestProblem]=useState<string|null>(first.contestProblem??null);
  // The rest of the path on /teacher/... and /exam/<code> (085).
- const [sub,setSub]=useState<string|null>(null);
+ const [sub,setSub]=useState<string|null>(first.sub??null);
  const authReturn=useRef<AuthReturn>(readAuthReturn());
  const profile=auth.status==="authenticated"?auth.profile:null;
  const signed=auth.status==="authenticated";
@@ -300,7 +335,6 @@ void pushUnit(lesson,{solved:true});removeScoped("algoyol-active-lesson");window
     worth sending, and — the reason it exists — a refresh on the problem screen
     used to drop the learner onto whichever problem happened to be first, with
     their code replaced by that problem's starter. */
- type Screen={view:View;roadmap:string;unit:string|null;person:string|null;problem:string|null;contest?:string|null;contestTab?:ContestTab;contestProblem?:string|null;sub?:string|null};
  const screenToPath=(s:Screen):string=>{
   if(s.view==="home")return "/";
   if(s.view==="notfound")return window.location.pathname;
@@ -325,38 +359,10 @@ void pushUnit(lesson,{solved:true});removeScoped("algoyol-active-lesson");window
   if(s.view==="exam")return s.sub?`/exam/${s.sub}`:"/contests";
   return `/${s.view}`;
  };
- const pathToScreen=(path:string):Screen=>{
-  const parts=path.split("/").filter(Boolean);
-  const base={roadmap:"foundations",unit:null,person:null,problem:null};
-  if(parts[0]==="roadmaps"&&parts[1])return {...base,view:"roadmap",roadmap:parts[1],unit:parts[2]||null};
-  if(parts[0]==="contests"){
-   if(parts[2]==="p"&&parts[3]&&!parts[4]&&/^[A-Za-z]$/.test(parts[3]))return {...base,view:"contests",contest:decodeURIComponent(parts[1]),contestTab:"problem",contestProblem:parts[3].toUpperCase()};
-   const tab=parts[2]===undefined?"problems":parts[2]==="standings"||parts[2]==="status"||parts[2]==="registrants"||parts[2]==="edit"?parts[2]:null;
-   return !tab||parts[3]||(parts[1]==="new"&&parts[2])?{...base,view:"notfound"}:{...base,view:"contests",contest:parts[1]?decodeURIComponent(parts[1]):null,contestTab:tab,contestProblem:null};
-  }
-  if(parts[0]==="teacher")return {...base,view:"teacher",sub:parts.slice(1).map(decodeURIComponent).join("/")||null};
-  if(parts[0]==="exam"&&parts[1]&&!parts[2])return {...base,view:"exam",sub:decodeURIComponent(parts[1]).toUpperCase()};
-  if(parts[0]==="u"&&parts[1])return {...base,view:parts[2]==="submissions"?"person-submissions":parts[2]==="duels"?"person-duels":parts[2]==="friends"?"person-friends":"person",person:decodeURIComponent(parts[1])};
-  if(parts[0]==="problem"&&parts[1]){
-   /* A link to a problem that is not in the bank is a 404, not problem number
-      one. Without this the screen showed whichever problem happened to be
-      first while the address still named the missing one — the same confusion
-      that openProblem exists to prevent. Matched case-insensitively so
-      /problem/a01 works, then normalised to the bank's own id. */
-   const asked=decodeURIComponent(parts[1]).toUpperCase();
-   const found=bankProblems.find(p=>p.id.toUpperCase()===asked);
-   if(found&&parts[2]&&parts[2]!=="submissions")return {...base,view:"notfound"};
-   return found?{...base,view:parts[2]==="submissions"?"problem-submissions":"problem",problem:found.id}:{...base,view:"notfound"};
-  }
-  const known:View[]=["home","roadmaps","problems","problem","duel","leaderboard","profile","auth","placement","admin","stats","users","messages","friends","submissions","site-submissions","duel-history","shop","playground"];
-  if(parts.length===0)return {...base,view:"home"};
-  const v=known.find(x=>x===parts[0]);
-  return {...base,view:v||"notfound"};
- };
  const activeProblemRef=useRef<BankProblem>(problems[0]);const codeLangRef=useRef<"cpp20"|"python3">("cpp20");
  useEffect(()=>{activeProblemRef.current=activeProblem},[activeProblem]);
  useEffect(()=>{codeLangRef.current=codeLang},[codeLang]);
- const screenRef=useRef<Screen>(typeof window==="undefined"?{view:"home",roadmap:"foundations",unit:null,person:null,problem:null}:pathToScreen(window.location.pathname)),navDepth=useRef(0);
+ const screenRef=useRef<Screen>(first),navDepth=useRef(0);
  /* One page view per screen opened (058). The same address twice in a row — a
     re-apply of the screen already showing — is not a second view. */
  const lastViewed=useRef<string|null>(null);
@@ -438,11 +444,26 @@ void pushUnit(lesson,{solved:true});removeScoped("algoyol-active-lesson");window
   return()=>{channelRef.current?.leave(matchTopic(id))};
  },[duel?.duel?.id]);
  const back=()=>{if(navDepth.current>0)window.history.back();else pushScreen({view:"roadmaps",unit:null})};
+ /* Once the page has settled, fetch the screens people open next, so the click
+    does not wait on the network. The lessons chunk is large, so only on a fast
+    connection that has not asked to save data. */
+ useEffect(()=>{
+  const conn=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+  const warm=()=>{
+   void import("./Contests");void import("./ProfilePage");
+   if(!conn?.saveData&&(!conn?.effectiveType||conn.effectiveType==="4g"))void import("./RoadmapExperience");
+  };
+  const id=window.setTimeout(()=>{if("requestIdleCallback" in window)window.requestIdleCallback(warm,{timeout:5000});else warm()},4000);
+  return()=>window.clearTimeout(id);
+ },[]);
  // Coin streaks need real engaged time, so the clock stops on a hidden tab
  // and time is banked in 60s chunks rather than trusted as one large number.
  useEffect(()=>{const tick=()=>{if(document.visibilityState!=="visible")return;recordHeartbeat(60)};const id=window.setInterval(tick,60000);return()=>window.clearInterval(id)},[]);
  // Browser back/forward: each screen change pushes an entry, popstate restores it.
- useEffect(()=>{applyScreen(screenRef.current);setBooting(false);
+ useEffect(()=>{applyScreen(screenRef.current);
+  // The first render already shows the addressed problem, so applyScreen sees
+  // nothing to switch and would skip the learner's saved draft.
+  {const p=problems.find(x=>x.id===first.problem);if(p?.judge&&(first.view==="problem"||first.view==="problem-submissions")){const d=readDraft(p.judge,codeLangRef.current);if(d!==null)setCode(d)}}
   /* Keep a query string that belongs to the screen we are already on. The
      problems list writes its filters into the address bar so a filtered view
      can be shared, and this replaceState — which runs first, on mount — used
@@ -637,7 +658,7 @@ void pushUnit(lesson,{solved:true});removeScoped("algoyol-active-lesson");window
   <button className="po-close" aria-label={tr(lang,"algoYolApp.yopish")}
    onClick={()=>{markSettledLocally();setOfferPlacement(false);void pushPlacementState({dismissed:true})}}>✕</button>
  </div>}
- <main className="main"><Suspense fallback={<BootLoading lang={lang}/>}>{(view==="problems"||view==="roadmaps"||view==="roadmap"||view==="leaderboard")&&<AdsterraBanner key={view} lang={lang}/>}{view==="home"&&(booting?<BootLoading lang={lang}/>:auth.status==="loading"?<ScreenLoading lang={lang}/>:signed&&profile?<><Dashboard lang={lang} profile={profile} go={go} openRoadmap={openRoadmap} onSelectProblem={p=>openProblem(p)}/></>:<Home lang={lang} go={go} openRoadmap={openRoadmap}/>)} {view==="roadmaps"&&<RoadmapHub lang={lang} role={role} openRoadmap={openRoadmap}/>} {view==="roadmap"&&<RoadmapExperience slug={selectedRoadmap} lang={lang} role={role} unitId={selectedUnit} onOpenUnit={id=>pushScreen({unit:id})} onBack={back} onPractice={openUnitProblem} onOpenProblem={(id:string)=>{const p=bankProblems.find(x=>x.id===id);if(p)openProblem(p,true)}}/>} {view==="problems"&&<Problems lang={lang} filter={filter} setFilter={setFilter} items={filtered} go={go} onSelect={p=>openProblem(p)}/>} {view==="problem"&&<Problem lang={lang} item={activeProblem} code={code} setCode={editCode} codeLang={codeLang} setCodeLang={switchCodeLang} verdict={verdict} submit={judge} onBack={back} go={go} signed={signed} onSection={sec=>pushScreen({view:sec})}/>} {view==="problem-submissions"&&<ProblemSubmissionsPage lang={lang} item={activeProblem} signed={signed} authLoading={auth.status==="loading"} verdict={verdict} onSection={sec=>pushScreen({view:sec})} onSignIn={()=>go("auth")} onReuse={(source,language)=>{switchCodeLang(language);editCode(source);pushScreen({view:"problem"})}}/>} {view==="duel"&&<DuelMatchmaking lang={lang} signed={signed} authLoading={auth.status==="loading"} needAuth={()=>go("auth")} onFinished={()=>{void refreshMe()}}/>} {view==="leaderboard"&&<Leaderboard lang={lang} me={profile} signed={signed} onOpenPerson={openPerson}/>} {view==="profile"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<ProfilePage lang={lang} profile={profile} onProfileChange={next=>setAuth({status:"authenticated",profile:next})} signOut={signOut} goAdmin={()=>go("admin")} goStats={()=>go("stats")} goUsers={()=>go("users")} goMessages={()=>go("messages")} isOwner={can(role,"user.manage_roles")} goRoadmaps={()=>go("roadmaps")} openRoadmap={openRoadmap} isStaff={can(role,"content.view_management")} goSiteFeed={()=>go("site-submissions")} goShopOrders={()=>go("shop-orders")} goTeacher={isTeacher(role)?()=>pushScreen({view:"teacher",sub:null,unit:null,contest:null}):undefined} onSection={sec=>pushScreen({view:sec==="submissions"?"person-submissions":sec==="duels"?"person-duels":"person-friends",person:profile.username})} onOpenPerson={openPerson} onOpenProblem={openProblemById}/>:<SignInRequired lang={lang} go={go} what="profile"/>)} {view==="auth"&&<AuthPage key={authIntent.n} intent={authIntent.mode} lang={lang} notice={authNotice} onAuthenticated={(token,remember,isNew,refreshToken)=>{void enterSession(token,remember,isNew,refreshToken)}}/>} {view==="placement"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed?<Placement lang={lang} signed={signed} onFinish={()=>go("roadmaps")} onRoadmap={openRoadmap}/>:<SignInRequired lang={lang} go={go} what="placement"/>)} {view==="admin"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<Admin lang={lang} profile={profile}/>:<SignInRequired lang={lang} go={go} what="admin"/>)} {(view==="person"||view==="person-submissions"||view==="person-duels"||view==="person-friends")&&(person?<PublicProfile key={person} lang={lang} username={person} section={view==="person-submissions"?"submissions":view==="person-duels"?"duels":view==="person-friends"?"friends":"overview"} meId={profile?.id||null} signedIn={signed} onBack={back} onSection={sec=>pushScreen({view:sec==="submissions"?"person-submissions":sec==="duels"?"person-duels":sec==="friends"?"person-friends":"person",person})} onOpenPerson={openPerson} onOpenProblem={openProblemById} onMessage={id=>{setMessageWith(id);go("messages")}} onMyProfile={()=>go("profile")} onSignIn={()=>go("auth")}/>:<ScreenLoading lang={lang}/>)} {view==="shop"&&<Shop lang={lang} signed={signed} authLoading={auth.status==="loading"} role={role} onOrders={()=>go("shop-orders")}/>} {view==="shop-orders"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="profile"/>:can(role,"content.view_management")?<ShopOrders lang={lang} isOwner={role==="owner"} onBack={()=>go("profile")}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)} {view==="playground"&&<Playground lang={lang} signed={signed} onSignIn={()=>go("auth")}/>} {view==="contests"&&<Contests lang={lang} slug={contest} tab={contestTab} problemIdx={contestProblem} isOwner={role==="owner"} canCreate={role==="owner"||role==="admin"} signed={signed} onTab={tab=>pushScreen({view:"contests",contestTab:tab,contestProblem:null,unit:null})} onOpenContest={slug=>pushScreen({view:"contests",contest:slug,contestTab:"problems",contestProblem:null,unit:null})} onOpenList={()=>pushScreen({view:"contests",contest:null,contestTab:"problems",contestProblem:null,unit:null})} onOpenSubmissions={handle=>pushScreen({view:"person-submissions",person:handle,unit:null,contest:null})} onOpenProblem={openProblemById} onOpenContestProblem={(slug,idx)=>pushScreen({view:"contests",contest:slug,contestTab:"problem",contestProblem:idx,unit:null})} onEdit={slug=>pushScreen({view:"contests",contest:slug,contestTab:slug==="new"?"problems":"edit",contestProblem:null,unit:null})} onSignIn={()=>go("auth")} onPractice={()=>go("problems")} isTeacher={isTeacher(role)} onTeacher={()=>pushScreen({view:"teacher",sub:"exams",unit:null,contest:null})}/>} {view==="teacher"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="profile"/>:isTeacher(role)?<Teacher lang={lang} sub={sub} onNavigate={s=>pushScreen({view:"teacher",sub:s,unit:null,contest:null})}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"teacher.forbidden")}</div></div>)} {view==="exam"&&sub&&<Exam key={sub} lang={lang} code={sub} signed={signed} authLoading={auth.status==="loading"} onSignIn={()=>go("auth")} onTeacher={()=>pushScreen({view:"teacher",sub:"exams",unit:null,contest:null})}/>} {view==="notfound"&&<NotFound lang={lang} go={v=>go(v as View)}/>} {view==="friends"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed?<FriendsScreen lang={lang} onBack={()=>go("profile")} onOpenPerson={openPerson}/>:<SignInRequired lang={lang} go={go} what="profile"/>)} {view==="submissions"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<SubmissionsScreen lang={lang} userId={profile.id} who={profile.display_name||profile.username} isMe signedIn onBack={()=>go("profile")}/>:<SignInRequired lang={lang} go={go} what="profile"/>)} {view==="site-submissions"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="profile"/>:can(role,"user.manage_roles")?<SiteSubmissions lang={lang} signedIn={signed} onBack={()=>go("profile")} onOpenPerson={openPerson}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)} {view==="duel-history"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed?<DuelHistoryScreen lang={lang} onBack={()=>go("profile")} onOpenPerson={openPerson}/>:<SignInRequired lang={lang} go={go} what="profile"/>)}  {view==="messages"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<Messages lang={lang} me={profile} openWith={messageWith} onOpened={()=>setMessageWith(null)} onUnreadChange={()=>{void refreshUnread()}} pulse={messagePulse} onOpenProfile={openPerson}/>:<SignInRequired lang={lang} go={go} what="messages"/>)} {view==="users"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="users"/>:can(role,"user.manage_roles")?<UsersAdmin lang={lang} meId={profile.id} goProfile={()=>go("profile")} onMessage={id=>{setMessageWith(id);go("messages")}} onOpenProfile={openPerson} initialDay={usersDay} onDayConsumed={()=>setUsersDay(null)}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)} {view==="stats"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="stats"/>:can(role,"stats.view")?<OwnerStats lang={lang} goProfile={()=>go("profile")} onPickDay={day=>{setUsersDay(day);go("users")}} onOpenPerson={openPerson}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)}{(view==="problems"||(view==="roadmap"&&selectedUnit))&&<AdsterraNative key={view+(selectedUnit||"")} lang={lang}/>}</Suspense></main>
+ <main className="main"><Suspense fallback={<BootLoading lang={lang}/>}>{(view==="problems"||view==="roadmaps"||view==="roadmap"||view==="leaderboard")&&<AdsterraBanner key={view} lang={lang}/>}{view==="home"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed&&profile?<><Dashboard lang={lang} profile={profile} go={go} openRoadmap={openRoadmap} onSelectProblem={p=>openProblem(p)}/></>:<Home lang={lang} go={go} openRoadmap={openRoadmap}/>)} {view==="roadmaps"&&<RoadmapHub lang={lang} role={role} openRoadmap={openRoadmap}/>} {view==="roadmap"&&<RoadmapExperience slug={selectedRoadmap} lang={lang} role={role} unitId={selectedUnit} onOpenUnit={id=>pushScreen({unit:id})} onBack={back} onPractice={openUnitProblem} onOpenProblem={(id:string)=>{const p=bankProblems.find(x=>x.id===id);if(p)openProblem(p,true)}}/>} {view==="problems"&&<Problems lang={lang} filter={filter} setFilter={setFilter} items={filtered} go={go} onSelect={p=>openProblem(p)}/>} {view==="problem"&&<Problem lang={lang} item={activeProblem} code={code} setCode={editCode} codeLang={codeLang} setCodeLang={switchCodeLang} verdict={verdict} submit={judge} onBack={back} go={go} signed={signed} onSection={sec=>pushScreen({view:sec})}/>} {view==="problem-submissions"&&<ProblemSubmissionsPage lang={lang} item={activeProblem} signed={signed} authLoading={auth.status==="loading"} verdict={verdict} onSection={sec=>pushScreen({view:sec})} onSignIn={()=>go("auth")} onReuse={(source,language)=>{switchCodeLang(language);editCode(source);pushScreen({view:"problem"})}}/>} {view==="duel"&&<DuelMatchmaking lang={lang} signed={signed} authLoading={auth.status==="loading"} needAuth={()=>go("auth")} onFinished={()=>{void refreshMe()}}/>} {view==="leaderboard"&&<Leaderboard lang={lang} me={profile} signed={signed} onOpenPerson={openPerson}/>} {view==="profile"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<ProfilePage lang={lang} profile={profile} onProfileChange={next=>setAuth({status:"authenticated",profile:next})} signOut={signOut} goAdmin={()=>go("admin")} goStats={()=>go("stats")} goUsers={()=>go("users")} goMessages={()=>go("messages")} isOwner={can(role,"user.manage_roles")} goRoadmaps={()=>go("roadmaps")} openRoadmap={openRoadmap} isStaff={can(role,"content.view_management")} goSiteFeed={()=>go("site-submissions")} goShopOrders={()=>go("shop-orders")} goTeacher={isTeacher(role)?()=>pushScreen({view:"teacher",sub:null,unit:null,contest:null}):undefined} onSection={sec=>pushScreen({view:sec==="submissions"?"person-submissions":sec==="duels"?"person-duels":"person-friends",person:profile.username})} onOpenPerson={openPerson} onOpenProblem={openProblemById}/>:<SignInRequired lang={lang} go={go} what="profile"/>)} {view==="auth"&&<AuthPage key={authIntent.n} intent={authIntent.mode} lang={lang} notice={authNotice} onAuthenticated={(token,remember,isNew,refreshToken)=>{void enterSession(token,remember,isNew,refreshToken)}}/>} {view==="placement"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed?<Placement lang={lang} signed={signed} onFinish={()=>go("roadmaps")} onRoadmap={openRoadmap}/>:<SignInRequired lang={lang} go={go} what="placement"/>)} {view==="admin"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<Admin lang={lang} profile={profile}/>:<SignInRequired lang={lang} go={go} what="admin"/>)} {(view==="person"||view==="person-submissions"||view==="person-duels"||view==="person-friends")&&(person?<PublicProfile key={person} lang={lang} username={person} section={view==="person-submissions"?"submissions":view==="person-duels"?"duels":view==="person-friends"?"friends":"overview"} meId={profile?.id||null} signedIn={signed} onBack={back} onSection={sec=>pushScreen({view:sec==="submissions"?"person-submissions":sec==="duels"?"person-duels":sec==="friends"?"person-friends":"person",person})} onOpenPerson={openPerson} onOpenProblem={openProblemById} onMessage={id=>{setMessageWith(id);go("messages")}} onMyProfile={()=>go("profile")} onSignIn={()=>go("auth")}/>:<ScreenLoading lang={lang}/>)} {view==="shop"&&<Shop lang={lang} signed={signed} authLoading={auth.status==="loading"} role={role} onOrders={()=>go("shop-orders")}/>} {view==="shop-orders"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="profile"/>:can(role,"content.view_management")?<ShopOrders lang={lang} isOwner={role==="owner"} onBack={()=>go("profile")}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)} {view==="playground"&&<Playground lang={lang} signed={signed} onSignIn={()=>go("auth")}/>} {view==="contests"&&<Contests lang={lang} slug={contest} tab={contestTab} problemIdx={contestProblem} isOwner={role==="owner"} canCreate={role==="owner"||role==="admin"} signed={signed} onTab={tab=>pushScreen({view:"contests",contestTab:tab,contestProblem:null,unit:null})} onOpenContest={slug=>pushScreen({view:"contests",contest:slug,contestTab:"problems",contestProblem:null,unit:null})} onOpenList={()=>pushScreen({view:"contests",contest:null,contestTab:"problems",contestProblem:null,unit:null})} onOpenSubmissions={handle=>pushScreen({view:"person-submissions",person:handle,unit:null,contest:null})} onOpenProblem={openProblemById} onOpenContestProblem={(slug,idx)=>pushScreen({view:"contests",contest:slug,contestTab:"problem",contestProblem:idx,unit:null})} onEdit={slug=>pushScreen({view:"contests",contest:slug,contestTab:slug==="new"?"problems":"edit",contestProblem:null,unit:null})} onSignIn={()=>go("auth")} onPractice={()=>go("problems")} isTeacher={isTeacher(role)} onTeacher={()=>pushScreen({view:"teacher",sub:"exams",unit:null,contest:null})}/>} {view==="teacher"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="profile"/>:isTeacher(role)?<Teacher lang={lang} sub={sub} onNavigate={s=>pushScreen({view:"teacher",sub:s,unit:null,contest:null})}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"teacher.forbidden")}</div></div>)} {view==="exam"&&sub&&<Exam key={sub} lang={lang} code={sub} signed={signed} authLoading={auth.status==="loading"} onSignIn={()=>go("auth")} onTeacher={()=>pushScreen({view:"teacher",sub:"exams",unit:null,contest:null})}/>} {view==="notfound"&&<NotFound lang={lang} go={v=>go(v as View)}/>} {view==="friends"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed?<FriendsScreen lang={lang} onBack={()=>go("profile")} onOpenPerson={openPerson}/>:<SignInRequired lang={lang} go={go} what="profile"/>)} {view==="submissions"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<SubmissionsScreen lang={lang} userId={profile.id} who={profile.display_name||profile.username} isMe signedIn onBack={()=>go("profile")}/>:<SignInRequired lang={lang} go={go} what="profile"/>)} {view==="site-submissions"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="profile"/>:can(role,"user.manage_roles")?<SiteSubmissions lang={lang} signedIn={signed} onBack={()=>go("profile")} onOpenPerson={openPerson}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)} {view==="duel-history"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:signed?<DuelHistoryScreen lang={lang} onBack={()=>go("profile")} onOpenPerson={openPerson}/>:<SignInRequired lang={lang} go={go} what="profile"/>)}  {view==="messages"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:profile?<Messages lang={lang} me={profile} openWith={messageWith} onOpened={()=>setMessageWith(null)} onUnreadChange={()=>{void refreshUnread()}} pulse={messagePulse} onOpenProfile={openPerson}/>:<SignInRequired lang={lang} go={go} what="messages"/>)} {view==="users"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="users"/>:can(role,"user.manage_roles")?<UsersAdmin lang={lang} meId={profile.id} goProfile={()=>go("profile")} onMessage={id=>{setMessageWith(id);go("messages")}} onOpenProfile={openPerson} initialDay={usersDay} onDayConsumed={()=>setUsersDay(null)}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)} {view==="stats"&&(auth.status==="loading"?<ScreenLoading lang={lang}/>:!profile?<SignInRequired lang={lang} go={go} what="stats"/>:can(role,"stats.view")?<OwnerStats lang={lang} goProfile={()=>go("profile")} onPickDay={day=>{setUsersDay(day);go("users")}} onOpenPerson={openPerson}/>:<div className="panel"><div className="notice notice-error">{tr(lang,"algoYolApp.bu_sahifa_faqat_ega_owner_roli_uchun")}</div></div>)}{(view==="problems"||(view==="roadmap"&&selectedUnit))&&<AdsterraNative key={view+(selectedUnit||"")} lang={lang}/>}</Suspense></main>
  <MobileTabBar lang={lang} view={view} go={v=>go(v as View)} /><SiteFooter lang={lang} go={v=>go(v as View)} /><AdsterraGlobal view={view}/>
  {/* Above every screen: a challenge can arrive while the learner is halfway
      through a lesson, and five seconds is not long enough to go looking. */}
@@ -1027,9 +1048,31 @@ function ProblemList({lang,items,onSelect}:{lang:Lang;items:BankProblem[];onSele
    of their area on padding, which is the one thing a scanner does not need.
    The filters live in the address bar, so a filtered view is a link somebody
    can send to a friend. */
+/* 1 … 4 5 [6] 7 8 … 14: the first, the last, and two either side of here. */
+function Pager({lang,page,pages,from,to,total,onPage}:{lang:Lang;page:number;pages:number;from:number;to:number;total:number;onPage:(n:number)=>void}){
+ const uz=lang==="uz";
+ const nums:(number|"…")[]=[];
+ for(let n=1;n<=pages;n++){
+  if(n===1||n===pages||Math.abs(n-page)<=2)nums.push(n);
+  else if(nums[nums.length-1]!=="…")nums.push("…");
+ }
+ return <nav className="pb-pager" aria-label={uz?"Sahifalar":"Pages"}>
+  <span className="pb-pager-range mono">{from}–{to} / {total}</span>
+  <div className="pb-pager-btns">
+   <button type="button" disabled={page<=1} onClick={()=>onPage(page-1)} aria-label={uz?"Oldingi sahifa":"Previous page"}>‹</button>
+   {nums.map((n,i)=>n==="…"?<span key={`gap${i}`} className="pb-pager-gap">…</span>
+    :<button type="button" key={n} className={n===page?"active":""} aria-current={n===page?"page":undefined} onClick={()=>onPage(n)}>{n}</button>)}
+   <button type="button" disabled={page>=pages} onClick={()=>onPage(page+1)} aria-label={uz?"Keyingi sahifa":"Next page"}>›</button>
+  </div>
+ </nav>;
+}
+
 function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:string,setFilter:(x:string)=>void,items:BankProblem[],go:(v:View)=>void,onSelect:(p:BankProblem)=>void}){
  const uz=lang==="uz";
  const [topic,setTopic]=useState("all"),[query,setQuery]=useState(""),[solvedOnly,setSolvedOnly]=useState<"all"|"solved"|"unsolved">("all");
+ /* Fifty to a page. All 684 rows at once made /problems a 370 KB page that a
+    phone laid out row by row; a new filter starts again from page one. */
+ const [page,setPage]=useState(1);
  const [mastery,setMastery]=useState(()=>({evidence:{} as Record<string,number>}));
  const [statuses,setStatuses]=useState<StatusMap>({});
  useEffect(()=>{
@@ -1051,9 +1094,9 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
      already been rewritten to a bare /problems from the default state, and
      every shared or bookmarked filter link arrived unfiltered. */
   const q=new URLSearchParams(window.location.search);
-  const t=q.get("topic"),d=q.get("difficulty"),st=q.get("status"),k=q.get("q");
+  const t=q.get("topic"),d=q.get("difficulty"),st=q.get("status"),k=q.get("q"),pg=Number(q.get("page"));
   void Promise.resolve().then(()=>{
-   if(t)setTopic(t); if(d)setFilter(d); if(k)setQuery(k);
+   if(t)setTopic(t); if(d)setFilter(d); if(k)setQuery(k); if(pg>1)setPage(Math.floor(pg));
    if(st==="solved"||st==="unsolved")setSolvedOnly(st);
   });
  },[]);// eslint-disable-line react-hooks/exhaustive-deps
@@ -1063,9 +1106,10 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
   if(filter!=="all")q.set("difficulty",filter);
   if(solvedOnly!=="all")q.set("status",solvedOnly);
   if(query.trim())q.set("q",query.trim());
+  if(page>1)q.set("page",String(page));
   const search=q.toString();
   window.history.replaceState(window.history.state,"",`/problems${search?`?${search}`:""}`);
- },[topic,filter,solvedOnly,query]);
+ },[topic,filter,solvedOnly,query,page]);
 
  const topics=useMemo(()=>[...new Set(problems.map(p=>p.topic))],[]);
  const topicCount=useMemo(()=>{const m=new Map<string,number>();problems.forEach(p=>m.set(p.topic,(m.get(p.topic)||0)+1));return m},[]);
@@ -1087,7 +1131,7 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
   if(top<el.scrollTop+fade||bottom>el.scrollTop+el.clientHeight-fade)
    el.scrollTo({top:top-(el.clientHeight-b.offsetHeight)/2,behavior:topicsClicked.current?"smooth":"instant"});
  };
- const pickTopic=(tp:string)=>{topicsClicked.current=true;setTopic(tp)};
+ const pickTopic=(tp:string)=>{topicsClicked.current=true;setTopic(tp);setPage(1)};
  useEffect(()=>{
   const el=topicsRef.current;if(!el)return;
   const check=()=>{revealTopic();syncTopicsEdge()};
@@ -1110,7 +1154,11 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
    (!k||`${p.id} ${p.uz} ${p.en} ${p.tag}`.toLowerCase().includes(k)));
  },[items,topic,solvedOnly,query,mastery]);// eslint-disable-line react-hooks/exhaustive-deps
 
- const clear=()=>{setTopic("all");setFilter("all");setSolvedOnly("all");setQuery("")};
+ const clear=()=>{setTopic("all");setFilter("all");setSolvedOnly("all");setQuery("");setPage(1)};
+ const PAGE=50,pages=Math.max(1,Math.ceil(shown.length/PAGE)),current=Math.min(page,pages);
+ const visible=shown.slice((current-1)*PAGE,current*PAGE);
+ const resultsRef=useRef<HTMLDivElement>(null);
+ const goPage=(n:number)=>{setPage(n);resultsRef.current?.scrollIntoView({behavior:"smooth",block:"start"})};
  const dirty=topic!=="all"||filter!=="all"||solvedOnly!=="all"||!!query.trim();
 
  return <>
@@ -1124,14 +1172,14 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
 
   <div className="pb-layout">
    <aside className="pb-filters">
-    <input className="rm-search" value={query} onChange={e=>setQuery(e.target.value)}
+    <input className="rm-search" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}
      placeholder={tr(lang,"algoYolApp.masala_qidirish")} aria-label={tr(lang,"algoYolApp.masala_qidirish_2")}/>
 
     <div className="pb-group">
      <h3>{tr(lang,"algoYolApp.holat")}</h3>
      {/* Toggles: clicking the active chip clears it, so no "all" chip is needed. */}
      <div className="pb-chips">{(["solved","unsolved"] as const).map(f=>
-      <button key={f} className={solvedOnly===f?"active":""} aria-pressed={solvedOnly===f} onClick={()=>setSolvedOnly(solvedOnly===f?"all":f)}>
+      <button key={f} className={solvedOnly===f?"active":""} aria-pressed={solvedOnly===f} onClick={()=>{setSolvedOnly(solvedOnly===f?"all":f);setPage(1)}}>
        {f==="solved"?(tr(lang,"algoYolApp.yechilgan")):(tr(lang,"algoYolApp.yechilmagan"))}
       </button>)}</div>
     </div>
@@ -1139,7 +1187,7 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
     <div className="pb-group">
      <h3>{tr(lang,"algoYolApp.qiyinlik")}</h3>
      <div className="pb-chips">{["easy","medium","hard","insane"].map(f=>
-      <button key={f} className={filter===f?"active":""} aria-pressed={filter===f} onClick={()=>setFilter(filter===f?"all":f)}>{f}</button>)}</div>
+      <button key={f} className={filter===f?"active":""} aria-pressed={filter===f} onClick={()=>{setFilter(filter===f?"all":f);setPage(1)}}>{f}</button>)}</div>
     </div>
 
     <div className="pb-group pb-topics-group">
@@ -1158,7 +1206,7 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
     {dirty&&<button className="ghost pb-clear" onClick={clear}>{tr(lang,"algoYolApp.filtrlarni_tozalash")}</button>}
    </aside>
 
-   <div className="pb-results">
+   <div className="pb-results" ref={resultsRef}>
     {/* Your standing in the bank, by difficulty, and a way to just start. */}
     {(()=>{
      const DIFFS=["easy","medium","hard","insane"] as const;
@@ -1191,7 +1239,7 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
          <th className="pb-th-rating">{tr(lang,"algoYolApp.reyting_2")}</th>
          <th className="pb-th-topic">{tr(lang,"algoYolApp.mavzu")}</th>
         </tr></thead>
-        <tbody>{shown.map(p=>{
+        <tbody>{visible.map(p=>{
          const status=statusOf(p),solved=status==="solved";
          const statusLabel=solved?tr(lang,"algoYolApp.yechilgan")
           :status==="attempted"?(uz?"Urinilgan — hali yechilmagan":"Attempted — not solved yet")
@@ -1210,6 +1258,7 @@ function Problems({lang,filter,setFilter,items,go,onSelect}:{lang:Lang,filter:st
         title={tr(lang,"algoYolApp.bu_filtrlarga_mos_masala_yoq")}
         body={tr(lang,"algoYolApp.qidiruvni_qisqartiring_yoki_mavzu_filtrini")}
         action={{label:tr(lang,"algoYolApp.filtrlarni_tozalash"),onClick:clear}}/>}
+    {pages>1&&<Pager lang={lang} page={current} pages={pages} from={(current-1)*PAGE+1} to={Math.min(current*PAGE,shown.length)} total={shown.length} onPage={goPage}/>}
    </div>
   </div>
  </>;
