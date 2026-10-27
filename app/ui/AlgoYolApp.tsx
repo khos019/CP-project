@@ -113,8 +113,8 @@ function readAuthReturn():AuthReturn{
 }
 
 const roleLabel=(role:Role,lang:Lang)=>role==="owner"?(tr(lang,"algoYolApp.ega_owner")):role==="admin"?"ADMIN":role==="teacher"?tr(lang,"teacher.role"):(tr(lang,"algoYolApp.foydalanuvchi"));
-/* The teacher's workspace (085) is open to teachers, and to the staff who run the site. */
-const isTeacher=(role:Role)=>role==="teacher"||role==="admin"||role==="owner";
+/* The teacher's workspace (085) is open to teachers and the owner — not to admins (086). */
+const isTeacher=(role:Role)=>role==="teacher"||role==="owner";
 
 /* deepLink: the server is rendering some URL other than "/". It cannot tell
    which screen that is (the path is read on mount), and what it used to send
