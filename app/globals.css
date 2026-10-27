@@ -6023,3 +6023,41 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .pb-pager-btns button:disabled{opacity:.35;cursor:not-allowed}
 .pb-pager-gap{min-width:20px;text-align:center;color:var(--dim)}
 @media(max-width:640px){.pb-pager{justify-content:center}.pb-pager-btns button{min-width:32px;height:34px;padding:0 8px}}
+
+/* Kompilyator xatosi: qatorlar tepada, to‘liq xabar pastda (087). */
+.tc-err{margin-top:var(--s3);border:1px solid color-mix(in srgb,var(--bad) 35%,var(--line));border-radius:var(--r-md);
+ background:color-mix(in srgb,var(--bad) 6%,var(--surface));overflow:hidden}
+.tc-err-head{padding:8px 12px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--bad);
+ border-bottom:1px solid color-mix(in srgb,var(--bad) 22%,transparent)}
+.tc-err-list{list-style:none;margin:0;padding:8px 12px;display:grid;gap:6px}
+.tc-err-list li{display:flex;gap:10px;align-items:baseline;font-size:13px;line-height:1.45}
+.tc-err-list b{flex:none;font-size:12px;color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent);padding:2px 7px;border-radius:6px}
+.tc-err-list span{font-family:var(--font-mono);font-size:12.5px;word-break:break-word}
+.tc-err details{padding:0 12px 10px}
+.tc-err summary{cursor:pointer;font-size:12px;color:var(--muted);padding:4px 0}
+.tc-err pre{margin:6px 0 0;max-height:260px;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--inset);
+ font-family:var(--font-mono);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.tc-sub-detail .codeblock{margin:var(--s3) 0 0}
+.codeblock-gutter .codeblock-mark{color:var(--bad);font-weight:800}
+.codeblock-code .codeblock-mark{text-decoration:underline wavy var(--bad);text-underline-offset:4px;text-decoration-skip-ink:none;
+ background:color-mix(in srgb,var(--bad) 10%,transparent)}
+
+/* Ekran nazorati (087) */
+.tc-chips-row{display:flex;gap:6px;flex-wrap:wrap}
+.tc-lock-chip{--tc:var(--orange)}
+.tc-leaves{display:inline-grid;place-items:center;min-width:30px;padding:3px 8px;border-radius:999px;font-weight:800;font-size:12px;
+ font-family:var(--font-mono);background:var(--surface-3);color:var(--dim)}
+.tc-leaves.on{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.ex-lock{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:var(--s4);
+ background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px)}
+.ex-lock-card{display:grid;justify-items:center;text-align:center;gap:var(--s3);max-width:480px;padding:var(--s7) var(--s5)}
+.ex-lock-card h2{margin:0}
+.ex-lock-card p{margin:0;line-height:1.55}
+.ex-lock-card.away{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.ex-lock-card.away .tc-welcome-ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.ex-lock-count{font-weight:800;color:var(--bad)}
+.ex-watch{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;
+ font-family:var(--font-mono);color:var(--orange);background:color-mix(in srgb,var(--orange) 12%,transparent)}
+.ex-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1001;padding:10px 16px;border-radius:12px;
+ background:var(--ink);color:var(--surface);font-size:var(--t-sm);font-weight:600;box-shadow:var(--shadow)}
+.ex-lock-card h2{font-size:1.35rem}

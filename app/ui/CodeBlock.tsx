@@ -13,9 +13,12 @@ import { tokenize, type Lang } from "./highlight";
 // smaller than the dependency would be, and section 69 asks us not to add heavy
 // libraries for simple UI.
 
-export function CodeBlock({ code, lang, filename }: { code: string; lang: Lang; filename?: string }) {
+/* marks: 1-based lines to flag, as an editor flags the line a compiler error
+   points at (a student's code on the teacher's exam dashboard). */
+export function CodeBlock({ code, lang, filename, marks }: { code: string; lang: Lang; filename?: string; marks?: number[] }) {
   const [copied, setCopied] = useState(false);
   const lines = tokenize(code.replace(/\n+$/, ""), lang);
+  const marked = new Set(marks || []);
 
   const copy = async () => {
     try {
@@ -34,17 +37,17 @@ export function CodeBlock({ code, lang, filename }: { code: string; lang: Lang; 
         </button>
       </div>
       <div className="codeblock-body">
-        <pre className="codeblock-gutter" aria-hidden="true">{lines.map((_, n) => `${n + 1}\n`).join("")}</pre>
+        <pre className="codeblock-gutter" aria-hidden="true">{marked.size
+          ? lines.map((_, n) => <span key={n} className={marked.has(n + 1) ? "codeblock-mark" : undefined}>{`${n + 1}\n`}</span>)
+          : lines.map((_, n) => `${n + 1}\n`).join("")}</pre>
         <pre className="codeblock-code"><code>
-          {/* One span per line, for the key — and no class on it: nothing
-              styles a line on its own, and a class no rule matches is a
-              promise the stylesheet does not keep. */}
-          {lines.map((toks, n) => (
-            <span key={n}>
-              {toks.map((tk, j) => <span className={tk.c} key={j}>{tk.t}</span>)}
-              {"\n"}
-            </span>
-          ))}
+          {/* One span per line, for the key. Only a flagged line gets a class,
+              around its tokens and not its newline, so the underline ends
+              with the code. */}
+          {lines.map((toks, n) => {
+            const tokens = toks.map((tk, j) => <span className={tk.c} key={j}>{tk.t}</span>);
+            return <span key={n}>{marked.has(n + 1) ? <span className="codeblock-mark">{tokens}</span> : tokens}{"\n"}</span>;
+          })}
         </code></pre>
       </div>
     </div>

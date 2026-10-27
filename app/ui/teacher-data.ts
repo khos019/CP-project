@@ -50,6 +50,8 @@ export type ExamSubmission = {
   id: string; user_id?: string; username?: string; name?: string; pos: number; title?: string;
   language: string; verdict: string; score: number | null; max_score: number; subtasks: SubtaskResult[];
   runtime_ms: number | null; memory_kb: number | null; created_at: string;
+  /** The compiler's or interpreter's message (087). */
+  details?: string | null;
 };
 
 export type ExamInfo = {

@@ -6,7 +6,8 @@ import { translator, type Lang } from "./i18n";
 import { linkTo } from "./Chrome";
 import { ownerRpc, toTashkentInput, fromTashkentInput, when, lasting, phaseOf, windowOf, useNow, countdown, LANGS, type Phase } from "./contest-data";
 import { verdictLabel } from "./social-ui";
-import { TIcon, I, rpcError, SubtaskTable } from "./teacher-ui";
+import { xlsx } from "./xlsx";
+import { TIcon, I, rpcError, SubtaskTable, ErrorReport, SourceView } from "./teacher-ui";
 import {
   topicColor, posLabel,
   type Bank, type ExamSummary, type ExamFull, type Results, type ExamSubmission,
@@ -108,6 +109,7 @@ function ExamList({ lang, bank, onNavigate }: { lang: Lang; bank: Bank; onNaviga
 
 type ExamDraft = {
   title: string; description: string; starts: string; duration: number; late_join: boolean; show_scores: boolean;
+  lock_screen: boolean;   // 087: watch for students leaving the exam window
   counts: Record<string, number>;   // topic id → problems per student
   order: string[];                  // the topics in the order they were picked
 };
@@ -120,7 +122,7 @@ const inAnHour = () => {
 function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | null; bank: Bank; onNavigate: (sub: string | null) => void }) {
   const t = translator(lang);
   const [draft, setDraft] = useState<ExamDraft | null>(id ? null : {
-    title: "", description: "", starts: inAnHour(), duration: 45, late_join: true, show_scores: true, counts: {}, order: [],
+    title: "", description: "", starts: inAnHour(), duration: 45, late_join: true, show_scores: true, lock_screen: true, counts: {}, order: [],
   });
   const [participants, setParticipants] = useState(0);
   const [openedAt] = useState(() => Date.now());
@@ -129,13 +131,16 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
 
   useEffect(() => {
     if (!id) return;
-    void ownerRpc<ExamFull | null>("teacher_exam_get", { p_id: id }).then((got) => {
+    void Promise.all([
+      ownerRpc<ExamFull | null>("teacher_exam_get", { p_id: id }),
+      ownerRpc<{ lock_screen: boolean } | null>("teacher_exam_focus", { p_id: id }),
+    ]).then(([got, focus]) => {
       if (!got.ok || !got.data) { setError(got.ok ? t("teacher.err_not_found") : rpcError(t, got.error)); return; }
       const e = got.data;
       setParticipants(e.participants);
       setDraft({
         title: e.title, description: e.description, starts: toTashkentInput(e.starts_at), duration: e.duration_minutes,
-        late_join: e.late_join, show_scores: e.show_scores,
+        late_join: e.late_join, show_scores: e.show_scores, lock_screen: focus.ok ? Boolean(focus.data?.lock_screen) : false,
         counts: Object.fromEntries(e.slots.map((s) => [s.topic_id, s.count])), order: e.slots.map((s) => s.topic_id),
       });
     });
@@ -177,8 +182,11 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
         slots: picked.map((x) => ({ topic_id: x.id, count: draft.counts[x.id] })),
       },
     });
+    if (!got.ok) { setBusy(false); setError(rpcError(t, got.error)); return; }
+    // Saved apart (087), so an exam still saves before that migration runs.
+    const lock = await ownerRpc("teacher_exam_set_lock", { p_id: got.data.id, p_lock: draft.lock_screen });
     setBusy(false);
-    if (!got.ok) { setError(rpcError(t, got.error)); return; }
+    if (!lock.ok && draft.lock_screen) { setError(t("teacher.lock_not_migrated")); return; }
     onNavigate(`exam/${got.data.id}`);
   };
   const remove = async () => {
@@ -234,6 +242,10 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
           <label className="tc-toggle">
             <input type="checkbox" checked={draft.show_scores} onChange={(e) => set({ show_scores: e.target.checked })} />
             <span><b>{t("teacher.show_scores")}</b><small>{t("teacher.show_scores_d")}</small></span>
+          </label>
+          <label className="tc-toggle">
+            <input type="checkbox" checked={draft.lock_screen} onChange={(e) => set({ lock_screen: e.target.checked })} />
+            <span><b>{t("teacher.lock_screen")}</b><small>{t("teacher.lock_screen_d")}</small></span>
           </label>
         </section>
 
@@ -301,11 +313,17 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
   const [subs, setSubs] = useState<ExamSubmission[] | null>(null);
   const [who, setWho] = useState<string | null>(null);
   const [stamp, setStamp] = useState(0);
+  // 087: whether the exam watches the window, and who left it how often.
+  const [focus, setFocus] = useState<{ lock_screen: boolean; leaves: Record<string, { n: number; last: string }> } | null>(null);
 
-  const fetchResults = () => ownerRpc<Results | null>("teacher_exam_results", { p_id: id }).then((got) => {
+  const fetchResults = () => Promise.all([
+    ownerRpc<Results | null>("teacher_exam_results", { p_id: id }),
+    ownerRpc<typeof focus>("teacher_exam_focus", { p_id: id }),
+  ]).then(([got, f]) => {
     if (!got.ok) { setError(rpcError(t, got.error)); return; }
     if (!got.data) { setError(t("teacher.err_not_found")); return; }
     setData(got.data);
+    if (f.ok) setFocus(f.data);
     setStamp(Date.now());
   });
   const load = async () => { await fetchResults(); };
@@ -337,6 +355,8 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
   if (!data) return <div className="screen-state" role="status"><span className="spinner" aria-hidden /></div>;
   const e = data.exam;
   const { start, end } = windowOf(e);
+  const watched = Boolean(focus?.lock_screen);
+  const leavesOf = (user: string) => focus?.leaves?.[user]?.n ?? 0;
   const livePhase = phaseOf(e, now);
 
   const setEnd = async (ms: number) => {
@@ -352,18 +372,24 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
     if (got.ok) await load();
   };
 
-  const exportCsv = () => {
-    const head = ["#", t("teacher.col_student"), "username", ...data.columns.map((c) => `${posLabel(c.pos)} ${c.topic}`), t("teacher.col_total"), t("teacher.col_max"), "%"];
+  /* A real .xlsx: one row per student, one numeric column per drawn problem,
+     so the teacher can sort, average or turn points into grades in Excel. */
+  const exportXlsx = () => {
+    const head = ["#", t("teacher.col_student"), "Username",
+      ...data.columns.map((c) => `${posLabel(c.pos)} — ${c.topic}`), t("teacher.col_total"), t("teacher.col_max"), "%",
+      ...(watched ? [t("teacher.col_leaves")] : [])];
     const rows = data.rows.map((r, i) => [
-      String(i + 1), r.name, r.username,
-      ...data.columns.map((c) => { const cell = r.cells.find((x) => x.pos === c.pos); return cell ? `${cell.score}/${cell.max}` : ""; }),
-      String(r.total), String(r.max), r.max ? String(Math.round((100 * r.total) / r.max)) : "0",
+      i + 1, r.name, r.username,
+      ...data.columns.map((c) => r.cells.find((x) => x.pos === c.pos)?.score ?? null),
+      r.total, r.max, r.max ? Math.round((100 * r.total) / r.max) : 0,
+      ...(watched ? [leavesOf(r.user_id)] : []),
     ]);
-    const csv = "﻿" + [head, ...rows].map((row) => row.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const widths = [5, 28, 16, ...data.columns.map((c) => Math.max(12, c.topic.length + 5)), 8, 11, 6, ...(watched ? [12] : [])];
+    const bytes = xlsx(e.title, [head, ...rows], widths);
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${e.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "exam"}-${e.code}.csv`;
+    a.download = `${e.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "exam"}-${e.code}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -374,7 +400,10 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
     </div>
     <header className="tc-dash-head panel">
       <div className="tc-dash-copy">
-        <PhaseChip lang={lang} phase={livePhase} />
+        <span className="tc-chips-row">
+          <PhaseChip lang={lang} phase={livePhase} />
+          {watched && <span className="tc-chip tc-lock-chip">{t("teacher.lock_on")}</span>}
+        </span>
         <h2>{e.title}</h2>
         {e.description && <p className="muted">{e.description}</p>}
         <div className="tc-card-meta">
@@ -413,7 +442,7 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
       <span className="tc-subtabs-right">
         {stamp > 0 && <small className="muted">{t("teacher.updated_at", { t: new Date(stamp).toLocaleTimeString(lang === "uz" ? "uz-UZ" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) })}</small>}
         <button type="button" className="tc-icon-btn" onClick={() => void load()} title={t("teacher.refresh")}><TIcon d={I.refresh} /></button>
-        {tab === "results" && data.rows.length > 0 && <button type="button" className="secondary tc-sm" onClick={exportCsv}><TIcon d={I.down} />{t("teacher.export_csv")}</button>}
+        {tab === "results" && data.rows.length > 0 && <button type="button" className="secondary tc-sm" onClick={exportXlsx}><TIcon d={I.down} />{t("teacher.export_csv")}</button>}
       </span>
     </div>
 
@@ -424,7 +453,9 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
           {data.columns.map((c) => <th key={c.pos} title={c.topic} style={{ ["--tc" as string]: topicColor(c.color) }}>
             <span className="tc-col-pos">{posLabel(c.pos)}</span><small>{c.topic}</small>
           </th>)}
-          <th>{t("teacher.col_total")}</th><th>%</th><th aria-label={t("teacher.actions")} />
+          <th>{t("teacher.col_total")}</th><th>%</th>
+          {watched && <th title={t("teacher.col_leaves_d")}>{t("teacher.col_leaves")}</th>}
+          <th aria-label={t("teacher.actions")} />
         </tr></thead>
         <tbody>{data.rows.map((r, i) => {
           const pct = r.max ? Math.round((100 * r.total) / r.max) : 0;
@@ -446,6 +477,9 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
             })}
             <td className="mono tc-total"><b>{r.total}</b><small>/{r.max}</small></td>
             <td><span className="tc-pct" style={{ ["--p" as string]: `${pct}%` }}>{pct}%</span></td>
+            {watched && <td><span className={`tc-leaves${leavesOf(r.user_id) ? " on" : ""}`}
+              title={focus?.leaves?.[r.user_id]?.last ? new Date(focus.leaves[r.user_id].last).toLocaleTimeString("en-GB") : undefined}>
+              {leavesOf(r.user_id)}</span></td>}
             <td className="tc-row-act"><button type="button" className="tc-icon-btn danger" onClick={() => void kick(r.user_id, r.name)} title={t("teacher.remove")}><TIcon d={I.x} size={14} /></button></td>
           </tr>;
         })}</tbody>
@@ -473,13 +507,14 @@ function Submissions({ lang, subs, rows, who, setWho }: {
 }) {
   const t = translator(lang);
   const [open, setOpen] = useState<string | null>(null);
-  const [code, setCode] = useState<Record<string, string>>({});
+  type Code = { source: string; language: string; details?: string | null } | null;
+  const [code, setCode] = useState<Record<string, Code>>({});
   const show = async (id: string) => {
     if (open === id) { setOpen(null); return; }
     setOpen(id);
     if (code[id] !== undefined) return;
-    const got = await ownerRpc<{ source: string } | null>("exam_submission_code", { p_id: id });
-    setCode((c) => ({ ...c, [id]: got.ok && got.data ? got.data.source : t("teacher.code_unavailable") }));
+    const got = await ownerRpc<Code>("exam_submission_code", { p_id: id });
+    setCode((c) => ({ ...c, [id]: got.ok ? got.data : null }));
   };
   return <div className="panel tc-table-wrap">
     <div className="tc-filter tc-pad">
@@ -505,7 +540,12 @@ function Submissions({ lang, subs, rows, who, setWho }: {
           </button>
           {open === s.id && <div className="tc-sub-detail">
             {s.subtasks?.length > 0 && <SubtaskTable lang={lang} rows={s.subtasks} />}
-            <pre className="tc-code-view">{code[s.id] ?? t("teacher.loading")}</pre>
+            {/* The message comes with the list from 087 on, and with the code too. */}
+            <ErrorReport lang={lang} verdict={s.verdict} details={s.details ?? code[s.id]?.details} />
+            {code[s.id] === undefined ? <p className="muted tc-small">{t("teacher.loading")}</p>
+              : code[s.id] ? <SourceView source={code[s.id]!.source} language={code[s.id]!.language} verdict={s.verdict}
+                  details={s.details ?? code[s.id]!.details} />
+              : <p className="muted tc-small">{t("teacher.code_unavailable")}</p>}
           </div>}
         </li>)}
       </ul>}

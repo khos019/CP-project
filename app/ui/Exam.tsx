@@ -10,7 +10,7 @@ import { verdictLabel } from "./social-ui";
 import { noCopy, COPYABLE } from "./no-copy";
 import { Clock } from "./Contests";
 import { publicRpc, ownerRpc, when, lasting, countdown, LANGS } from "./contest-data";
-import { TIcon, I, SubtaskTable } from "./teacher-ui";
+import { TIcon, I, SubtaskTable, ErrorReport } from "./teacher-ui";
 import { topicColor, posLabel, readJudgeStream, type ExamInfo, type ExamMine, type ExamProblem, type ScoredReply } from "./teacher-data";
 
 /* A student's exam, /exam/<code> (085).
@@ -128,6 +128,69 @@ export function Exam({ lang, code, signed, authLoading, onSignIn, onTeacher }: {
   return <ExamRoom lang={lang} code={code} info={info} skew={skew} />;
 }
 
+/* ------------------------------------------------------------- the watch */
+
+/* An exam the teacher marked "lock screen" (087) asks for full screen and
+   notices the student leaving it: another tab, another window, Esc out of
+   full screen. A web page cannot stop that; it can cover the exam until the
+   student comes back, and tell the teacher every time. Pasting is blocked too,
+   since the only code worth pasting comes from somewhere else. */
+function useExamWatch(code: string, active: boolean) {
+  const [lock, setLock] = useState(false);
+  const [leaves, setLeaves] = useState(0);
+  const [entered, setEntered] = useState(false);
+  const [away, setAway] = useState(false);
+  const last = useRef(0);
+
+  useEffect(() => {
+    let live = true;
+    void publicRpc<{ lock_screen: boolean; leaves: number | null }>("exam_rules", { p_code: code }).then((got) => {
+      if (!live || got.state !== "ready") return;   // before 087: no watch
+      setLock(Boolean(got.data.lock_screen));
+      setLeaves(got.data.leaves ?? 0);
+    });
+    return () => { live = false; };
+  }, [code]);
+
+  useEffect(() => {
+    if (!lock || !active || !entered) return;
+    // One leave is one leave: a blur and the tab hiding a moment later are the same exit.
+    const leave = () => {
+      if (Date.now() - last.current < 3000) return;
+      last.current = Date.now();
+      setAway(true);
+      void ownerRpc<{ ok: boolean; leaves?: number }>("exam_leave", { p_code: code }).then((got) => {
+        if (got.ok && got.data?.leaves) setLeaves(got.data.leaves);
+      });
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") leave(); };
+    const onFullscreen = () => { if (document.fullscreenEnabled && !document.fullscreenElement) leave(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("blur", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("blur", leave);
+    };
+  }, [lock, active, entered, code]);
+
+  // Over: let the student out of full screen.
+  useEffect(() => {
+    if (lock && !active && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }, [lock, active]);
+
+  const enter = () => {
+    if (document.fullscreenEnabled && !document.fullscreenElement) {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    }
+    last.current = Date.now();
+    setEntered(true);
+    setAway(false);
+  };
+  return { watched: lock, lock: lock && active, leaves, covered: lock && active && (!entered || away), away, enter };
+}
+
 /* --------------------------------------------------------------- the room */
 
 function ExamRoom({ lang, code, info, skew }: { lang: Lang; code: string; info: ExamInfo; skew: number }) {
@@ -151,6 +214,8 @@ function ExamRoom({ lang, code, info, skew }: { lang: Lang; code: string; info: 
   const end = mine?.ok ? new Date(mine.ends_at).getTime() : start + info.duration_minutes * 60_000;
   // The clock crossing the start or the end reloads the room once.
   const phase = now < start ? "upcoming" : now < end ? "live" : "finished";
+  const watch = useExamWatch(code, phase === "live" && !(mine?.ok && mine.finished));
+  const [pasteNote, setPasteNote] = useState(false);
   const seen = useRef(phase);
   useEffect(() => {
     if (seen.current !== phase) { seen.current = phase; void load(); }
@@ -177,6 +242,7 @@ function ExamRoom({ lang, code, info, skew }: { lang: Lang; code: string; info: 
           <li>{t("exam.rule_random")}</li>
           <li>{t("exam.rule_best")}</li>
           <li>{t("exam.rule_time", { d: lasting(info.duration_minutes, lang) })}</li>
+          {watch.watched && <li><b>{t("exam.rule_lock")}</b></li>}
         </ul>
       </section>
     </div>;
@@ -190,12 +256,29 @@ function ExamRoom({ lang, code, info, skew }: { lang: Lang; code: string; info: 
   const max = problems.reduce((s, p) => s + p.max, 0);
   const left = end - now;
 
-  return <div className="ex ex-room">
+  const blockPaste = (e: React.ClipboardEvent | React.DragEvent) => {
+    e.preventDefault();
+    setPasteNote(true);
+    window.setTimeout(() => setPasteNote(false), 2500);
+  };
+
+  return <div className="ex ex-room" onPasteCapture={watch.lock ? blockPaste : undefined} onDropCapture={watch.lock ? blockPaste : undefined}>
+    {watch.covered && <div className="ex-lock" role="dialog" aria-modal="true">
+      <div className={`ex-lock-card panel${watch.away ? " away" : ""}`}>
+        <span className="tc-welcome-ic"><TIcon d={I.eye} size={30} /></span>
+        <h2>{t(watch.away ? "exam.lock_away_title" : "exam.lock_title")}</h2>
+        <p className="muted">{t(watch.away ? "exam.lock_away_d" : "exam.lock_d")}</p>
+        {watch.leaves > 0 && <p className="ex-lock-count">{t("exam.lock_count", { n: watch.leaves })}</p>}
+        <button type="button" className="primary" onClick={watch.enter}>{t(watch.away ? "exam.lock_back" : "exam.lock_start")}</button>
+      </div>
+    </div>}
+    {pasteNote && <div className="ex-toast" role="status">{t("exam.paste_blocked")}</div>}
     <header className="ex-bar panel">
       <div className="ex-bar-title">
         <small className="muted">{t("exam.eyebrow")} · {info.full_name}</small>
         <b>{info.title}</b>
       </div>
+      {watch.lock && <span className="ex-watch" title={t("exam.lock_on_d")}><TIcon d={I.eye} size={14} />{watch.leaves}</span>}
       {scored && <div className="ex-score"><b>{total}</b><small>/{max} {t("teacher.points_short")}</small></div>}
       <div className={`ex-timer${!finished && left < 5 * 60_000 ? " hot" : ""}`} role="timer">
         <small>{finished ? t("exam.finished") : t("exam.left")}</small>
@@ -297,6 +380,7 @@ function ProblemView({ lang, p, finished, scored, submissions, onJudged }: {
       {finished ? <p className="notice cxp-note">{t("exam.finished_editor")}</p>
         : <CodeEditor code={code} setCode={edit} lang={language} setLang={switchLang} onSubmit={submit}
           submitLabel={t("exam.submit")} verdict={verdict} busy={busy} />}
+      {last && <ErrorReport lang={lang} verdict={String(last.verdict || "")} details={last.details} />}
       {scored && last?.subtasks && last.subtasks.length > 0 && <SubtaskTable lang={lang} rows={last.subtasks} />}
       {submissions.length > 0 && <section className="panel ex-history">
         <h3>{t("exam.my_submissions")}</h3>

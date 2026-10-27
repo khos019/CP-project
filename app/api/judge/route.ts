@@ -161,12 +161,15 @@ export async function POST(request: Request) {
     judgeIt = async (onProgress) => (scored = await judgeGrouped(t.tests, t.subtasks, t.time_limit_ms, t.memory_mb, body.language, body.sourceCode, onProgress));
     save = async (outcome) => {
       if (!problemId.startsWith("tx:") || !scored) return;
-      await rpcAsService("teacher_record_submission", {
+      const row = {
         p_user: userId, p_key: problemId, p_language: body.language, p_verdict: outcome.verdict,
         p_score: scored.score, p_max_score: scored.maxScore, p_subtasks: scored.subtasks,
         p_passed: outcome.passed ?? null, p_total: outcome.total ?? null,
         p_runtime_ms: outcome.runtimeMs ?? null, p_memory_kb: outcome.memoryKb ?? null, p_source: body.sourceCode,
-      });
+      };
+      // The compiler's message travels from 087 on; before it, the same row without it.
+      const saved = await rpcAsService("teacher_record_submission", { ...row, p_details: outcome.details ?? null });
+      if (!saved.ok && saved.error === "not_migrated") await rpcAsService("teacher_record_submission", row);
     };
   } else if (isContestKey(problemId)) {
     let s = await fastContestSpec(problemId, userId);

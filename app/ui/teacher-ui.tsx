@@ -2,6 +2,7 @@
 
 import { translator, type Lang } from "./i18n";
 import { verdictLabel } from "./social-ui";
+import { CodeBlock } from "./CodeBlock";
 
 /* Pieces the teacher's workspace (Teacher.tsx, TeacherExams.tsx) and the
    student's exam page (Exam.tsx) all draw with. */
@@ -53,4 +54,53 @@ export function SubtaskTable({ lang, rows }: { lang: Lang; rows: { n: number; po
       <td className="mono"><b>{r.ok ? r.points : 0}</b>/{r.points}</td>
     </tr>)}</tbody>
   </table>;
+}
+
+/* ------------------------------------------------------- errors and code */
+
+export type Diagnostic = { line: number | null; kind: "error" | "warning"; message: string };
+
+/* Where a compiler or interpreter says the code went wrong. g++ writes
+   "main.cpp:12:5: error: ..."; Python ends a traceback with the line it was
+   on ('File "script.py", line 3') and the error itself ("NameError: ..."). */
+export function diagnose(details: string): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const raw of details.split("\n")) {
+    const m = /(?:^|\s|\/)(?:main\.cpp|[\w.-]+\.(?:cpp|cc|h)):(\d+)(?::\d+)?:\s*(?:fatal\s+)?(error|warning):\s*(.+)$/.exec(raw.trim());
+    if (m) out.push({ line: Number(m[1]), kind: m[2] as "error" | "warning", message: m[3] });
+  }
+  if (out.length) return out.filter((d) => d.kind === "error").length ? out.filter((d) => d.kind === "error") : out;
+  const lines = [...details.matchAll(/File "[^"]*script\.py", line (\d+)/g)];
+  const last = details.trim().split("\n").reverse().find((l) => /^\s*\w*(Error|Exception|Interrupt)\b/.test(l));
+  if (last) out.push({ line: lines.length ? Number(lines[lines.length - 1][1]) : null, kind: "error", message: last.trim() });
+  return out;
+}
+
+const VERDICTS_WITH_MESSAGE = new Set(["COMPILATION_ERROR", "RUNTIME_ERROR", "JUDGE_ERROR"]);
+
+/** The judge's message for a failed submission, its lines picked out on top. */
+export function ErrorReport({ lang, verdict, details }: { lang: Lang; verdict: string; details?: string | null }) {
+  const t = translator(lang);
+  const text = (details || "").trim();
+  if (!text || !VERDICTS_WITH_MESSAGE.has(verdict)) return null;
+  const found = diagnose(text).slice(0, 6);
+  return <div className="tc-err">
+    <div className="tc-err-head">{verdict === "COMPILATION_ERROR" ? t("teacher.err_compile") : t("teacher.err_runtime")}</div>
+    {found.length > 0 && <ul className="tc-err-list">{found.map((d, i) => <li key={i}>
+      {d.line !== null && <b className="mono">{t("teacher.err_line", { n: d.line })}</b>}<span>{d.message}</span>
+    </li>)}</ul>}
+    <details open={!found.length}>
+      <summary>{t("teacher.err_full")}</summary>
+      <pre>{text.slice(0, 4000)}</pre>
+    </details>
+  </div>;
+}
+
+/** A submission's code, coloured, with the lines its error names flagged. */
+export function SourceView({ source, language, verdict, details }: {
+  source: string; language: string; verdict?: string; details?: string | null;
+}) {
+  const marks = verdict && VERDICTS_WITH_MESSAGE.has(verdict) && details
+    ? diagnose(details).map((d) => d.line).filter((n): n is number => n !== null) : [];
+  return <CodeBlock code={source} lang={language === "python3" ? "python" : "cpp"} marks={marks} />;
 }

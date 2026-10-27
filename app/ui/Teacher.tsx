@@ -11,7 +11,7 @@ import { verdictLabel } from "./social-ui";
 import { ownerRpc } from "./contest-data";
 import { pairFiles, readZip, normalise } from "./ContestEditor";
 import { TeacherExams } from "./TeacherExams";
-import { TIcon, I, rpcError, SubtaskTable } from "./teacher-ui";
+import { TIcon, I, rpcError, SubtaskTable, ErrorReport } from "./teacher-ui";
 import {
   topicColor, readJudgeStream, TOPIC_COLORS,
   type Bank, type Topic, type ProblemFull, type ProblemKind, type Sample, type Test, type ScoredReply,
@@ -733,7 +733,7 @@ function ReferenceCheck({ lang, problemId, dirty }: { lang: Lang; problemId: str
       }
       const r = await readJudgeStream(response, (s, n) => setVerdict(`${judging} ${s}/${n}`));
       setResult(r);
-      setVerdict(r ? `${verdictLabel(String(r.verdict || "JUDGE_ERROR"), lang)} · ${r.score ?? 0}/${r.maxScore ?? 0}${r.details && r.verdict !== "ACCEPTED" ? `\n${String(r.details).slice(0, 600)}` : ""}` : t("teacher.judge_lost"));
+      setVerdict(r ? `${verdictLabel(String(r.verdict || "JUDGE_ERROR"), lang)} · ${r.score ?? 0}/${r.maxScore ?? 0}` : t("teacher.judge_lost"));
     } catch {
       setVerdict(t("teacher.judge_lost"));
     } finally {
@@ -749,6 +749,7 @@ function ReferenceCheck({ lang, problemId, dirty }: { lang: Lang; problemId: str
       <CodeEditor code={code} setCode={setCode} lang={language}
         setLang={(l) => { setLanguage(l); setCode(STARTER[l]); }} onSubmit={run}
         submitLabel={t("teacher.check_run")} verdict={verdict} busy={busy} minHeight={220} />
+      {result && <ErrorReport lang={lang} verdict={String(result.verdict || "")} details={result.details} />}
       {result?.subtasks && result.subtasks.length > 0 && <SubtaskTable lang={lang} rows={result.subtasks} />}
     </>}
   </section>;
