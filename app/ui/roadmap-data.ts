@@ -1,7 +1,8 @@
 import { bankProblems } from "./problem-bank";
 import {unitPractice} from "./roadmap-practice";
 import {unitComplexity} from "./roadmap-complexity";
-import {unitContent} from "./roadmap-content";
+// The goal lines only: roadmap-content itself is 1 MB of lessons (see tools/unit-goals).
+import {unitGoals} from "./unit-goals";
 
 export type LessonUnit={id:string;titleUz:string;titleEn:string;summaryUz:string;summaryEn:string;rating:string;minutes:number;complexity:string;complexityEn:string;cpp:string;python:string;quiz:{questionUz:string;questionEn:string;choicesUz:string[];choicesEn:string[];correct:number};problemId:string};
 export type RoadmapDifficulty="beginner"|"intermediate"|"advanced"|"expert";
@@ -77,8 +78,8 @@ export const roadmapCatalog:MasteryRoadmap[]=defs.map(d=>{
   id:`${d.slug}-${index+1}`,titleUz,titleEn:d.unitsEn[index],
   // The card line is the unit's own goal; the old one-template sentence read
   // the same on all 241 units.
-  summaryUz:unitContent[`${d.slug}-${index+1}`]?.goalUz??`${titleUz} mavzusining asosiy g‘oyasi, qachon ishlatilishi va xatolarini bosqichma-bosqich o‘rganing.`,
-  summaryEn:unitContent[`${d.slug}-${index+1}`]?.goalEn??`Learn the core idea behind ${d.unitsEn[index]}, when to use it, and the mistakes to avoid.`,
+  summaryUz:unitGoals[`${d.slug}-${index+1}`]?.[0]??`${titleUz} mavzusining asosiy g‘oyasi, qachon ishlatilishi va xatolarini bosqichma-bosqich o‘rganing.`,
+  summaryEn:unitGoals[`${d.slug}-${index+1}`]?.[1]??`Learn the core idea behind ${d.unitsEn[index]}, when to use it, and the mistakes to avoid.`,
   rating:bands[index],minutes:15+Math.round(index*(30/n)),
   complexity:unitComplexity[`${d.slug}-${index+1}`]?.[0]??d.complexity,
   complexityEn:(()=>{const c=unitComplexity[`${d.slug}-${index+1}`];return c?(c[1]??c[0]):d.complexity})(),cpp:d.cpp,python:d.python,
