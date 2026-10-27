@@ -99,7 +99,7 @@ function classify(path: string): { key: string; role: "in" | "out" } | null {
 
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
-function pairFiles(files: { path: string; text: string }[]): { tests: Test[]; unpaired: string[] } {
+export function pairFiles(files: { path: string; text: string }[]): { tests: Test[]; unpaired: string[] } {
   const groups = new Map<string, { in?: string; out?: string; names: string[] }>();
   const unpaired: string[] = [];
   for (const f of files) {
@@ -122,7 +122,7 @@ function pairFiles(files: { path: string; text: string }[]): { tests: Test[]; un
 /* A ZIP, read with the browser's own inflater — no library for one format.
    Central directory first (it has the true sizes even when the local headers
    defer them to a data descriptor), then each entry's data. */
-async function readZip(file: File): Promise<{ path: string; text: string }[]> {
+export async function readZip(file: File): Promise<{ path: string; text: string }[]> {
   const buf = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(buf.buffer);
   let eocd = -1;
@@ -160,7 +160,7 @@ async function readZip(file: File): Promise<{ path: string; text: string }[]> {
 /* Windows line endings are the commonest way a correct answer is judged
    wrong; the judge compares trimmed lines, but the input reaches the program
    as written, so it is normalised here once. */
-const normalise = (s: string) => s.replace(/\r\n?/g, "\n");
+export const normalise = (s: string) => s.replace(/\r\n?/g, "\n");
 
 /* ------------------------------------------------------------ the editor */
 

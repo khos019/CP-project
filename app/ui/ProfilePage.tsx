@@ -54,6 +54,7 @@ export function ProfilePage({
   isStaff,
   goSiteFeed,
   goShopOrders,
+  goTeacher,
   onSection,
   onOpenPerson,
   onOpenProblem,
@@ -72,6 +73,8 @@ export function ProfilePage({
   isStaff: boolean;
   goSiteFeed: () => void;
   goShopOrders: () => void;
+  /** The teacher's workspace (085); absent for anybody who is not a teacher. */
+  goTeacher?: () => void;
   /** The profile's other sections live at /u/<handle>/..., shared with every
       visitor's view of this account. */
   onSection: (section: ProfileSection) => void;
@@ -177,6 +180,7 @@ export function ProfilePage({
         {editing ? t.cancel : t.edit}
       </button>
       <button className="secondary" onClick={goMessages}>{t.messages}</button>
+      {goTeacher && <button className="secondary" onClick={goTeacher}>{tr(lang, "teacher.title")}</button>}
       <details className="pv-more" ref={moreRef}>
         <summary className="secondary" aria-label={t.menu} title={t.menu}>⋯</summary>
         <div className="pv-menu" role="menu">

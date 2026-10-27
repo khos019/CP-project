@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
    the subrequest budget this used to blow through. The response shapes below
    are unchanged: the problem screen, the duel and the playground all read
    them, and this route is not the place to renegotiate that. */
-import { judgeSource, judgeCases, runSource, languageIds, isJudgeableProblem, type Language } from "../_lib/judge";
+import { judgeSource, judgeCases, judgeGrouped, runSource, languageIds, isJudgeableProblem, type Language } from "../_lib/judge";
 import { bearerFrom, insertAsService, rpcAsService, selectAsService } from "../_lib/supabase";
 import { bankProblems } from "../../ui/problem-bank";
 import { allow, verifiedUserId } from "../_lib/guard";
@@ -97,6 +97,17 @@ async function recordContest(userId: string, problemId: string, language: Langua
   });
 }
 
+/* A teacher's problem (085). "tp:<problem id>" is the teacher checking a
+   reference solution — judged, never recorded; "tx:<exam id>:<position>" is a
+   student's own draw in a running exam, recorded with its subtask scores.
+   teacher_judge_spec decides both, so who may submit lives in one place. */
+type TeacherSpec = {
+  ok: boolean; reason?: string; kind: "icpc" | "ioi"; time_limit_ms: number; memory_mb: number;
+  subtasks: { n: number; points: number }[];
+  tests: { stdin: string; expected_output: string; group: number }[];
+};
+const isTeacherKey = (key: string) => key.startsWith("tp:") || key.startsWith("tx:");
+
 export async function POST(request: Request) {
   /* An account, then a budget, before anything reaches Judge0 — see guard.ts
      for the flood that made this necessary. Both answers are cheap: the token
@@ -140,7 +151,24 @@ export async function POST(request: Request) {
   // where the verdict is written; everything after this is shared.
   let judgeIt: (onProgress?: (settled: number, total: number) => void) => Promise<Outcome>;
   let save: (outcome: Outcome) => Promise<void>;
-  if (isContestKey(problemId)) {
+  if (isTeacherKey(problemId)) {
+    const spec = await rpcAsService<TeacherSpec | null>("teacher_judge_spec", { p_key: problemId, p_user: userId });
+    if (!spec.ok) return NextResponse.json({ error: spec.error }, { status: spec.error === "not_migrated" ? 501 : 502 });
+    if (!spec.data) return NextResponse.json({ error: "Invalid submission" }, { status: 400 });
+    if (!spec.data.ok) return NextResponse.json({ error: spec.data.reason || "forbidden" }, { status: 403 });
+    const t = spec.data;
+    let scored: Awaited<ReturnType<typeof judgeGrouped>> | null = null;
+    judgeIt = async (onProgress) => (scored = await judgeGrouped(t.tests, t.subtasks, t.time_limit_ms, t.memory_mb, body.language, body.sourceCode, onProgress));
+    save = async (outcome) => {
+      if (!problemId.startsWith("tx:") || !scored) return;
+      await rpcAsService("teacher_record_submission", {
+        p_user: userId, p_key: problemId, p_language: body.language, p_verdict: outcome.verdict,
+        p_score: scored.score, p_max_score: scored.maxScore, p_subtasks: scored.subtasks,
+        p_passed: outcome.passed ?? null, p_total: outcome.total ?? null,
+        p_runtime_ms: outcome.runtimeMs ?? null, p_memory_kb: outcome.memoryKb ?? null, p_source: body.sourceCode,
+      });
+    };
+  } else if (isContestKey(problemId)) {
     let s = await fastContestSpec(problemId, userId);
     if (!s) {
       const spec = await rpcAsService<ContestSpec | null>("contest_judge_spec", { p_key: problemId, p_user: userId });

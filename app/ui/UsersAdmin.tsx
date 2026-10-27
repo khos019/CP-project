@@ -62,6 +62,8 @@ const T = {
     role: "Rol",
     makeAdmin: "Admin qilish",
     removeAdmin: "Adminlikdan olish",
+    makeTeacher: "O‘qituvchi qilish",
+    removeTeacher: "O‘qituvchilikdan olish",
     rename: "Nom va nickname",
     username: "Nickname",
     displayName: "Ko‘rinadigan ism",
@@ -81,7 +83,7 @@ const T = {
     errSelf: "O‘z rolingizni yoki holatingizni o‘zgartira olmaysiz.",
     errNet: "Amal bajarilmadi. Qaytadan urining.",
     you: "bu siz",
-    roles: { user: "O‘quvchi", admin: "Admin", owner: "Ega" } as Record<Role, string>,
+    roles: { user: "O‘quvchi", teacher: "O‘qituvchi", admin: "Admin", owner: "Ega" } as Record<Role, string>,
   },
   en: {
     eyebrow: "Owner only",
@@ -112,6 +114,8 @@ const T = {
     role: "Role",
     makeAdmin: "Make admin",
     removeAdmin: "Remove admin",
+    makeTeacher: "Make teacher",
+    removeTeacher: "Remove teacher",
     rename: "Name and username",
     username: "Username",
     displayName: "Display name",
@@ -131,7 +135,7 @@ const T = {
     errSelf: "You cannot change your own role or standing.",
     errNet: "That did not go through. Try again.",
     you: "this is you",
-    roles: { user: "Learner", admin: "Admin", owner: "Owner" } as Record<Role, string>,
+    roles: { user: "Learner", teacher: "Teacher", admin: "Admin", owner: "Owner" } as Record<Role, string>,
   },
 };
 
@@ -353,8 +357,8 @@ function UserRow({
     }
   };
 
-  const toggleRole = () => {
-    const next: Role = user.role === "admin" ? "user" : "admin";
+  const toggleRole = (target: Role = "admin") => {
+    const next: Role = user.role === target ? "user" : target;
     if (!confirm(t.confirmRole(name, t.roles[next]))) return;
     void act(
       () => ownerSetRole(user.id, next),
@@ -433,8 +437,14 @@ function UserRow({
               {t.message}
             </button>
             {!locked && (
-              <button className="secondary" onClick={toggleRole} disabled={busy}>
+              <button className="secondary" onClick={() => toggleRole("admin")} disabled={busy}>
                 {user.role === "admin" ? t.removeAdmin : t.makeAdmin}
+              </button>
+            )}
+            {/* A school teacher (085): their own problem bank and private exams. */}
+            {!locked && user.role !== "admin" && (
+              <button className="secondary" onClick={() => toggleRole("teacher")} disabled={busy}>
+                {user.role === "teacher" ? t.removeTeacher : t.makeTeacher}
               </button>
             )}
             {!locked && (

@@ -19,7 +19,7 @@
 
 import { tests, problemCpuSeconds } from "../judge/tests";
 import { serverEnv } from "./env";
-import { buildBatchSubmission, newBatchKey, parseBatchOutput, STACK_KB } from "./judge-batch";
+import { buildBatchSubmission, newBatchKey, parseBatchOutput, SKIPPED, STACK_KB } from "./judge-batch";
 import { bigTests } from "../judge/big-tests";
 import type { GeneratedTest } from "../judge/gen-lib";
 
@@ -391,6 +391,88 @@ export async function judgeCases(
       details: error instanceof Error ? error.message : "Judge service unavailable",
     };
   }
+}
+
+/** One subtask of a scored (IOI) submission. */
+export type SubtaskOutcome = {
+  n: number; points: number; ok: boolean; verdict: JudgeVerdict | "SKIPPED"; passed: number; total: number;
+};
+export type ScoredOutcome = JudgeOutcome & { score: number; maxScore: number; subtasks: SubtaskOutcome[] };
+
+/** A teacher's problem (085): tests in subtasks, each worth its own points.
+ *  The whole submission is still one Judge0 job; the runner just keeps going
+ *  past a failure, skipping only the rest of the subtask it sank. An ICPC
+ *  problem is one subtask, so it is all or nothing through the same path. */
+export async function judgeGrouped(
+  cases: ReadonlyArray<{ stdin: string; expected_output: string; group: number }>,
+  groups: ReadonlyArray<{ n: number; points: number }>,
+  timeLimitMs: number, memoryMb: number, language: Language, sourceCode: string, onProgress?: JudgeProgress,
+): Promise<ScoredOutcome> {
+  const maxScore = groups.reduce((s, g) => s + g.points, 0);
+  const blank = (verdict: JudgeVerdict, details?: string): ScoredOutcome => ({
+    verdict, passed: 0, total: cases.length, runtimeMs: 0, memoryKb: 0, details, score: 0, maxScore,
+    subtasks: groups.map((g) => ({
+      n: g.n, points: g.points, ok: false, verdict: "SKIPPED", passed: 0,
+      total: cases.filter((c) => c.group === g.n).length,
+    })),
+  });
+  if (!cases.length) return blank("JUDGE_ERROR", "This problem has no tests yet.");
+
+  const scale = Math.max(0.25, timeLimitMs / 1000) / limits.cpp20.cpu;
+  const memoryKb = Math.round(Math.max(16, memoryMb) * 1024);
+  const total = cases.length;
+  let results: Result[] = [];
+  try {
+    const key = newBatchKey();
+    const budget = newBudget();
+    onProgress?.(0, total);
+    const job = buildBatchSubmission(language, sourceCode, cases, {
+      cpu: limits[language].cpu * scale, wall: limits[language].wall * scale, memoryKb, outputKb: 1024,
+    }, key, cases.map((c) => c.group));
+    const [result] = await execute([job], onProgress && ((done) => { if (!done) onProgress(0, total); }), budget);
+    if (result.status?.id === 6) {
+      return blank("COMPILATION_ERROR", result.compile_output || result.stderr || result.message || undefined);
+    }
+    results = (await parseBatchOutput(result.stdout, total, key, true)).map((r) => ({ token: result.token, ...r }));
+    if (results.length < total) {
+      /* The job stopped short (its own limits, or a refused zip). The rest is
+         judged test by test; a test that never settles counts as failed. */
+      console.warn(`judge: grouped job settled ${results.length}/${total}; judging the rest per test`);
+      const offset = results.length;
+      const rest = await execute(cases.slice(offset).map((test) => ({
+        language_id: languageIds[language], source_code: sourceCode,
+        stdin: test.stdin, expected_output: test.expected_output,
+        cpu_time_limit: limits[language].cpu * scale, wall_time_limit: limits[language].wall * scale,
+        memory_limit: memoryKb, max_file_size: 1024, stack_limit: STACK_KB,
+        ...(language === "cpp20" ? cppOptions : {}),
+      })), onProgress && ((done, n) => onProgress(offset + done, offset + n)), budget);
+      results = results.concat(rest.map((r) => (isFinal(r) ? r : { ...r, status: { id: 13, description: "Not judged" } })));
+    }
+    onProgress?.(total, total);
+  } catch (error) {
+    return blank("JUDGE_ERROR", error instanceof Error ? error.message : "Judge service unavailable");
+  }
+
+  const subtasks: SubtaskOutcome[] = groups.map((g) => {
+    const mine = cases.map((c, i) => ({ c, r: results[i] })).filter((x) => x.c.group === g.n);
+    const failed = mine.find((x) => x.r?.status?.id !== 3 && x.r?.status?.id !== SKIPPED);
+    const ok = mine.length > 0 && mine.every((x) => x.r?.status?.id === 3);
+    return {
+      n: g.n, points: g.points, ok, total: mine.length,
+      passed: mine.filter((x) => x.r?.status?.id === 3).length,
+      verdict: ok ? "ACCEPTED" : failed?.r ? verdictFor(failed.r) : "SKIPPED",
+    };
+  });
+  const firstFail = results.findIndex((r) => r.status?.id !== 3 && r.status?.id !== SKIPPED);
+  const failed = firstFail >= 0 ? results[firstFail] : null;
+  return {
+    verdict: failed ? verdictFor(failed) : "ACCEPTED",
+    ...(failed ? { test: firstFail + 1, details: failed.stderr || failed.message || failed.status?.description || undefined } : {}),
+    passed: results.filter((r) => r.status?.id === 3).length, total,
+    runtimeMs: Math.ceil(Math.max(0, ...results.map((r) => Number(r.time || 0))) * 1000),
+    memoryKb: Math.max(0, ...results.map((r) => r.memory || 0)),
+    score: subtasks.reduce((s, t) => s + (t.ok ? t.points : 0), 0), maxScore, subtasks,
+  };
 }
 
 /* The whole submission as one Judge0 job first (see judge-batch.ts: one

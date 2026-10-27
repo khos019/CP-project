@@ -131,7 +131,16 @@ def sweep():
             except OSError:
                 pass
 
+# Grouped (IOI) jobs keep going after a failure: a failed test only sinks
+# its own subtask, whose remaining tests are reported as skipped (status 0)
+# without being run.
+grouped = bool(job.get("grouped"))
+dead = set()
+
 for index, test in enumerate(job["tests"]):
+    if grouped and test.get("g") in dead:
+        emit(i=index, s=0, t=0, m=0, e="")
+        continue
     # A generated test is built here, in the sandbox, from its code and seed
     # (GEN_PRELUDE, prepended to this file). Building it before the fork keeps
     # its cost off the program's clock.
@@ -189,6 +198,9 @@ for index, test in enumerate(job["tests"]):
             pass
     emit(i=index, s=status, t=round(used, 3), m=usage.ru_maxrss, e=err if status != 3 else "")
     if status != 3:
+        if grouped:
+            dead.add(test.get("g"))
+            continue
         break
 `;
 
@@ -266,6 +278,8 @@ const toBase64 = (bytes: Uint8Array) => {
 /** The one Judge0 submission that judges every test. */
 export function buildBatchSubmission(
   language: BatchLanguage, sourceCode: string, tests: ReadonlyArray<BatchTest>, limits: BatchLimits, key: string,
+  /** One subtask number per test: the job then judges every subtask (IOI). */
+  groups?: ReadonlyArray<number>,
 ) {
   const program = PROGRAMS[language];
   const files: Record<string, string> = {
@@ -280,7 +294,11 @@ export function buildBatchSubmission(
     stdin: JSON.stringify({
       key, cmd: program.cmd, env: program.env,
       cpu: limits.cpu, wall: limits.wall, mem: limits.memoryKb, fsize: limits.outputKb,
-      tests: tests.map((t) => ("code" in t ? { gen: t.code, seed: t.seed, sha: t.sha } : { in: t.stdin, out: t.expected_output })),
+      tests: tests.map((t, i) => ({
+        ...("code" in t ? { gen: t.code, seed: t.seed, sha: t.sha } : { in: t.stdin, out: t.expected_output }),
+        ...(groups ? { g: groups[i] } : {}),
+      })),
+      ...(groups ? { grouped: true } : {}),
     }),
     cpu_time_limit: JOB_LIMITS.cpu, wall_time_limit: JOB_LIMITS.wall,
     memory_limit: limits.memoryKb, max_file_size: Math.max(limits.outputKb, JOB_LIMITS.fileKb),
@@ -303,8 +321,10 @@ const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), (b) => b
  *  signature, out of order, unparseable -- so a job killed mid-write or a
  *  program scribbling on the runner's stdout leaves only genuine results, and
  *  the rest is judged the old way. */
+export const SKIPPED = 0;
+
 export async function parseBatchOutput(
-  stdout: string | null | undefined, total: number, key: string,
+  stdout: string | null | undefined, total: number, key: string, grouped = false,
 ): Promise<BatchResult[]> {
   const encoder = new TextEncoder();
   const hmacKey = await crypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -318,13 +338,14 @@ export async function parseBatchOutput(
     let row: { i?: unknown; s?: unknown; t?: unknown; m?: unknown; e?: unknown };
     try { row = JSON.parse(payload); } catch { break; }
     const status = Number(row.s);
-    if (row.i !== results.length || results.length >= total || !DESCRIPTIONS[status]) break;
+    const known = DESCRIPTIONS[status] || (grouped && status === SKIPPED ? "Skipped" : "");
+    if (row.i !== results.length || results.length >= total || !known) break;
     results.push({
-      status: { id: status, description: DESCRIPTIONS[status] },
+      status: { id: status, description: known },
       time: String(Number(row.t) || 0), memory: Number(row.m) || 0,
       stderr: typeof row.e === "string" && row.e ? row.e : null,
     });
-    if (status !== 3) break;
+    if (status !== 3 && !grouped) break;
   }
   return results;
 }

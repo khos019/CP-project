@@ -1,0 +1,315 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { translator, type Lang } from "./i18n";
+import { MathText } from "./math-text";
+import { CodeEditor, type EditorLang } from "./CodeEditor";
+import { judgeFetch, judgeRefusal } from "./judge-client";
+import { readDraft, writeDraft } from "./drafts";
+import { verdictLabel } from "./social-ui";
+import { noCopy, COPYABLE } from "./no-copy";
+import { Clock } from "./Contests";
+import { publicRpc, ownerRpc, when, lasting, countdown, LANGS } from "./contest-data";
+import { TIcon, I, SubtaskTable } from "./teacher-ui";
+import { topicColor, posLabel, readJudgeStream, type ExamInfo, type ExamMine, type ExamProblem, type ScoredReply } from "./teacher-data";
+
+/* A student's exam, /exam/<code> (085).
+ *
+ * Joining asks for the student's real name — the teacher grades a class
+ * register, not a list of nicknames. Before the start the page is a clock;
+ * from the start it is the student's own draw of problems (each student gets
+ * different ones from the same topics), an editor, and the subtask-by-subtask
+ * result of every submission. The statements cannot be copied out. */
+
+const STARTER: Record<EditorLang, string> = {
+  cpp20: "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    \n    return 0;\n}\n",
+  python3: "import sys\ninput = sys.stdin.readline\n\n",
+};
+const NO_COPY = noCopy(".cxp-sample");
+
+function Prose({ text }: { text: string }) {
+  const parts = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return <>{parts.map((p, i) => <p key={i} className="cxp-para"><MathText text={p} /></p>)}</>;
+}
+
+export function Exam({ lang, code, signed, authLoading, onSignIn, onTeacher }: {
+  lang: Lang; code: string; signed: boolean; authLoading: boolean; onSignIn: () => void; onTeacher: () => void;
+}) {
+  const t = translator(lang);
+  const [info, setInfo] = useState<ExamInfo | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "missing" | "error" | "not-migrated">("loading");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [skew, setSkew] = useState(0);   // server clock − this clock
+
+  const lookup = useCallback(() => publicRpc<ExamInfo>("exam_lookup", { p_code: code }).then((got) => {
+    if (got.state !== "ready") { setState(got.state === "missing" ? "missing" : got.state === "not-migrated" ? "not-migrated" : "error"); return; }
+    setInfo(got.data);
+    setSkew(new Date(got.data.now).getTime() - Date.now());
+    setName((n) => n || got.data.full_name || "");
+    setState("ready");
+  }), [code]);
+  useEffect(() => { if (!authLoading) void lookup(); }, [lookup, authLoading, signed]);
+
+  const join = async () => {
+    if (busy || name.trim().length < 3) return;
+    setBusy(true); setNote(null);
+    const got = await ownerRpc("exam_join", { p_code: code, p_full_name: name.trim() });
+    setBusy(false);
+    if (!got.ok) {
+      const key = ["finished", "closed", "bad_name", "not_found"].find((k) => got.error.includes(k));
+      setNote(key ? t(`exam.join_${key}`) : t("teacher.err_generic", { error: got.error }));
+      return;
+    }
+    await lookup();
+  };
+
+  if (state !== "ready" || !info) {
+    return <div className="ex">{state === "loading" ? <div className="screen-state" role="status"><span className="spinner" aria-hidden /></div>
+      : <section className="ex-card panel"><span className="tc-welcome-ic"><TIcon d={I.exam} size={30} /></span>
+        <h1>{t(state === "missing" ? "exam.missing" : state === "not-migrated" ? "teacher.not_migrated" : "teacher.err_network")}</h1>
+        {state === "missing" && <p className="muted">{t("exam.missing_d", { code })}</p>}
+      </section>}</div>;
+  }
+
+  const start = new Date(info.starts_at).getTime(), end = start + info.duration_minutes * 60_000;
+  const teacherName = info.teacher ? info.teacher.display_name || info.teacher.username : "";
+
+  const intro = <section className="ex-card panel">
+    <span className="tc-welcome-ic"><TIcon d={I.exam} size={30} /></span>
+    <p className="eyebrow">{t("exam.eyebrow")}</p>
+    <h1>{info.title}</h1>
+    {teacherName && <p className="muted">{t("exam.by", { name: teacherName })}</p>}
+    {info.description && <p className="ex-desc">{info.description}</p>}
+    <ul className="ex-facts">
+      <li><TIcon d={I.clock} /><span><small>{t("exam.starts")}</small><b>{when(info.starts_at, lang)}</b></span></li>
+      <li><TIcon d={I.clock} /><span><small>{t("exam.duration")}</small><b>{lasting(info.duration_minutes, lang)}</b></span></li>
+      <li><TIcon d={I.layers} /><span><small>{t("exam.problems")}</small><b>{info.problems}</b></span></li>
+      <li><TIcon d={I.users} /><span><small>{t("exam.joined")}</small><b>{info.participants}</b></span></li>
+    </ul>
+    {info.topics.length > 0 && <div className="tc-exam-topics">{info.topics.map((x, i) => <span key={i} className="tc-chip">{x}</span>)}</div>}
+  </section>;
+
+  if (info.is_teacher) {
+    return <div className="ex">{intro}
+      <div className="notice notice-info ex-note">{t("exam.you_are_teacher")}
+        <button type="button" className="secondary tc-sm" onClick={onTeacher}>{t("exam.to_dashboard")}</button></div>
+    </div>;
+  }
+  if (!signed) {
+    return <div className="ex">{intro}
+      <section className="ex-join panel">
+        <h2>{t("exam.sign_in_title")}</h2>
+        <p className="muted">{t("exam.sign_in_d")}</p>
+        <button type="button" className="primary" onClick={onSignIn}>{t("exam.sign_in")}</button>
+      </section>
+    </div>;
+  }
+  if (!info.joined) {
+    // The server's clock when the page was read: close enough to decide whether joining is still open.
+    const now = new Date(info.now).getTime();
+    const closed = now >= end || (now >= start && !info.late_join);
+    return <div className="ex">{intro}
+      <form className="ex-join panel" onSubmit={(e) => { e.preventDefault(); void join(); }}>
+        <h2>{t("exam.join_title")}</h2>
+        {closed ? <p className="notice notice-error">{t(now >= end ? "exam.join_finished" : "exam.join_closed")}</p> : <>
+          <p className="muted">{t("exam.join_d")}</p>
+          <label className="tc-field">
+            <span>{t("exam.full_name")}</span>
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t("exam.full_name_ph")} />
+          </label>
+          {note && <p className="notice notice-error">{note}</p>}
+          <button type="submit" className="primary" disabled={busy || name.trim().length < 3}>{busy ? t("teacher.saving") : t("exam.join")}</button>
+        </>}
+      </form>
+    </div>;
+  }
+  return <ExamRoom lang={lang} code={code} info={info} skew={skew} />;
+}
+
+/* --------------------------------------------------------------- the room */
+
+function ExamRoom({ lang, code, info, skew }: { lang: Lang; code: string; info: ExamInfo; skew: number }) {
+  const t = translator(lang);
+  const [mine, setMine] = useState<ExamMine | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pos, setPos] = useState(1);
+  const [now, setNow] = useState(() => Date.now() + skew);
+
+  const load = useCallback(() => ownerRpc<ExamMine | null>("exam_my", { p_code: code }).then((got) => {
+    if (!got.ok) { setError(got.error); return; }
+    setMine(got.data);
+  }), [code]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now() + skew), 1000);
+    return () => window.clearInterval(id);
+  }, [skew]);
+
+  const start = new Date(info.starts_at).getTime();
+  const end = mine?.ok ? new Date(mine.ends_at).getTime() : start + info.duration_minutes * 60_000;
+  // The clock crossing the start or the end reloads the room once.
+  const phase = now < start ? "upcoming" : now < end ? "live" : "finished";
+  const seen = useRef(phase);
+  useEffect(() => {
+    if (seen.current !== phase) { seen.current = phase; void load(); }
+  }, [phase, load]);
+  // The teacher can end the exam early or extend it: re-read now and then.
+  useEffect(() => {
+    if (phase !== "live") return;
+    const id = window.setInterval(() => void load(), 60_000);
+    return () => window.clearInterval(id);
+  }, [phase, load]);
+
+  if (error) return <div className="ex"><div className="notice notice-error">{t("teacher.err_generic", { error })}</div></div>;
+  if (!mine) return <div className="ex"><div className="screen-state" role="status"><span className="spinner" aria-hidden /></div></div>;
+
+  if (!mine.ok) {
+    return <div className="ex">
+      <section className="ex-card panel ex-wait">
+        <p className="eyebrow">{t("exam.eyebrow")}</p>
+        <h1>{info.title}</h1>
+        <p className="muted">{t("exam.joined_as", { name: info.full_name || "" })}</p>
+        <h2>{t("exam.starts_in")}</h2>
+        <Clock ms={Math.max(0, start - now)} lang={lang} big />
+        <ul className="ex-rules">
+          <li>{t("exam.rule_random")}</li>
+          <li>{t("exam.rule_best")}</li>
+          <li>{t("exam.rule_time", { d: lasting(info.duration_minutes, lang) })}</li>
+        </ul>
+      </section>
+    </div>;
+  }
+
+  const problems = mine.problems;
+  const current = problems.find((p) => p.pos === pos) || problems[0];
+  const finished = mine.finished || phase === "finished";
+  const scored = mine.show_scores || finished;
+  const total = problems.reduce((s, p) => s + (p.score ?? 0), 0);
+  const max = problems.reduce((s, p) => s + p.max, 0);
+  const left = end - now;
+
+  return <div className="ex ex-room">
+    <header className="ex-bar panel">
+      <div className="ex-bar-title">
+        <small className="muted">{t("exam.eyebrow")} · {info.full_name}</small>
+        <b>{info.title}</b>
+      </div>
+      {scored && <div className="ex-score"><b>{total}</b><small>/{max} {t("teacher.points_short")}</small></div>}
+      <div className={`ex-timer${!finished && left < 5 * 60_000 ? " hot" : ""}`} role="timer">
+        <small>{finished ? t("exam.finished") : t("exam.left")}</small>
+        <b className="mono">{finished ? "00:00:00" : countdown(left, lang)}</b>
+      </div>
+    </header>
+    {finished && <div className="notice notice-info ex-note">{t(scored ? "exam.finished_note" : "exam.finished_hidden")}</div>}
+    {!problems.length && <div className="notice">{t("exam.no_problems")}</div>}
+
+    {problems.length > 0 && <nav className="ex-tabs" aria-label={t("exam.problems")}>
+      {problems.map((p) => {
+        const ratio = p.max && p.score !== null ? p.score / p.max : 0;
+        return <button key={p.pos} type="button" className={p.pos === current.pos ? "on" : undefined}
+          style={{ ["--tc" as string]: topicColor(p.color) }} onClick={() => setPos(p.pos)}>
+          <b>{posLabel(p.pos)}</b>
+          <span><small>{p.topic}</small>{p.title}</span>
+          {scored && p.attempts > 0 && <em className={ratio >= 1 ? "full" : ratio > 0 ? "part" : "zero"}>{p.score}/{p.max}</em>}
+        </button>;
+      })}
+    </nav>}
+
+    {current && <ProblemView key={current.pos} lang={lang} p={current} finished={finished} scored={scored}
+      submissions={mine.submissions.filter((s) => s.pos === current.pos)} onJudged={() => void load()} />}
+  </div>;
+}
+
+function ProblemView({ lang, p, finished, scored, submissions, onJudged }: {
+  lang: Lang; p: ExamProblem; finished: boolean; scored: boolean;
+  submissions: Extract<ExamMine, { ok: true }>["submissions"]; onJudged: () => void;
+}) {
+  const t = translator(lang);
+  const [language, setLanguage] = useState<EditorLang>("cpp20");
+  const [code, setCode] = useState(() => readDraft(p.key, "cpp20") ?? STARTER.cpp20);
+  const [busy, setBusy] = useState(false);
+  const [verdict, setVerdict] = useState("");
+  const [last, setLast] = useState<ScoredReply | null>(null);
+
+  const edit = (next: string) => { setCode(next); writeDraft(p.key, language, next, STARTER[language]); };
+  const switchLang = (next: EditorLang) => { setLanguage(next); setCode(readDraft(p.key, next) ?? STARTER[next]); };
+
+  const submit = async () => {
+    if (busy || finished) return;
+    setBusy(true); setLast(null);
+    const judging = t("teacher.judging");
+    setVerdict(judging);
+    try {
+      const response = await judgeFetch({ problemId: p.key, language, sourceCode: code, stream: true });
+      const refusal = judgeRefusal(response.status, lang);
+      if (refusal) { setVerdict(refusal); return; }
+      if (response.status === 403) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        setVerdict(t(body.error === "finished" ? "exam.err_finished" : body.error === "not_started" ? "exam.err_not_started" : "exam.err_forbidden"));
+        return;
+      }
+      const r = await readJudgeStream(response, (s, n) => setVerdict(`${judging} ${s}/${n}`));
+      setLast(r);
+      const head = verdictLabel(String(r?.verdict || "JUDGE_ERROR"), lang);
+      setVerdict(scored && r?.maxScore ? `${head} · ${r.score ?? 0}/${r.maxScore}` : head);
+      onJudged();
+    } catch {
+      setVerdict(t("teacher.judge_lost"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="workspace cxp-workspace ex-work">
+    <article className="panel statement cxp-statement" {...NO_COPY}>
+      <header className="cxp-head">
+        <span className="cxp-idx" style={{ ["--pc" as string]: topicColor(p.color) }}>{posLabel(p.pos)}</span>
+        <div>
+          <h2>{p.title}</h2>
+          <div className="cxp-limits">
+            <span>⏱ {p.time_limit_ms / 1000} s</span>
+            <span>▦ {p.memory_mb} MB</span>
+            <span>{p.kind.toUpperCase()}</span>
+            <span>{t("teacher.points_n", { n: p.max })}</span>
+          </div>
+        </div>
+      </header>
+      <Prose text={p.statement} />
+      {p.input_spec && <><h3>{t("teacher.input")}</h3><Prose text={p.input_spec} /></>}
+      {p.output_spec && <><h3>{t("teacher.output")}</h3><Prose text={p.output_spec} /></>}
+      {p.samples.length > 0 && <h3>{t("exam.samples")}</h3>}
+      {p.samples.map((s, i) => <div className="cxp-sample" key={i} style={COPYABLE}>
+        <div><b>{t("teacher.sample_in", { n: i + 1 })}</b><pre>{s.input}</pre></div>
+        <div><b>{t("teacher.sample_out", { n: i + 1 })}</b><pre>{s.output}</pre></div>
+      </div>)}
+      {p.notes && <><h3>{t("teacher.notes")}</h3><Prose text={p.notes} /></>}
+      {p.kind === "ioi" && <>
+        <h3>{t("teacher.subtasks")}</h3>
+        <table className="tc-subtable">
+          <thead><tr><th>#</th><th className="left">{t("exam.constraints")}</th><th>{t("teacher.points")}</th></tr></thead>
+          <tbody>{p.subtasks.map((s) => <tr key={s.n}><td>{s.n}</td><td className="left">{s.title ? <MathText text={s.title} /> : "—"}</td><td className="mono">{s.points}</td></tr>)}</tbody>
+        </table>
+      </>}
+    </article>
+    <div className="cxp-side">
+      {finished ? <p className="notice cxp-note">{t("exam.finished_editor")}</p>
+        : <CodeEditor code={code} setCode={edit} lang={language} setLang={switchLang} onSubmit={submit}
+          submitLabel={t("exam.submit")} verdict={verdict} busy={busy} />}
+      {scored && last?.subtasks && last.subtasks.length > 0 && <SubtaskTable lang={lang} rows={last.subtasks} />}
+      {submissions.length > 0 && <section className="panel ex-history">
+        <h3>{t("exam.my_submissions")}</h3>
+        <ul>{submissions.map((s) => <li key={s.id}>
+          <span className="mono muted">{new Date(s.created_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+          <span className={`tc-verdict ${s.verdict === "ACCEPTED" ? "ok" : "bad"}`}>{verdictLabel(s.verdict, lang)}</span>
+          {s.score !== null && <span className="mono"><b>{s.score}</b>/{s.max_score}</span>}
+          <span className="muted mono">{LANGS[s.language] || s.language}</span>
+          {!finished && <button type="button" className="tc-link" onClick={() => void ownerRpc<{ source: string; language: EditorLang } | null>("exam_submission_code", { p_id: s.id }).then((got) => {
+            if (got.ok && got.data) { setLanguage(got.data.language); edit(got.data.source); }
+          })}>{t("exam.load_code")}</button>}
+        </li>)}</ul>
+      </section>}
+    </div>
+  </div>;
+}

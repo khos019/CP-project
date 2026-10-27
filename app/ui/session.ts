@@ -15,7 +15,7 @@
  *     by account id (or "guest"), and sign-out drops the account namespace.
  */
 
-export type Role = "user" | "admin" | "owner";
+export type Role = "user" | "teacher" | "admin" | "owner";
 export type Profile = {
   id: string;
   email: string;
