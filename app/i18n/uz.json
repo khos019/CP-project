@@ -1072,7 +1072,7 @@
   "exam.err_not_started": "Imtihon hali boshlanmagan.",
   "exam.err_forbidden": "Bu masalaga yuborishga ruxsat yo‘q.",
   "exam.my_submissions": "Mening yuborishlarim",
-  "exam.load_code": "Kodni ochish",
+  "exam.load_code": "Muharrirga yuklash",
   "teacher.err_compile": "Kompilyatsiya xatosi",
   "teacher.err_runtime": "Ishga tushirishdagi xato",
   "teacher.err_line": "{n}-qator",
@@ -1093,5 +1093,7 @@
   "exam.lock_count": "Chiqishlar soni: {n}",
   "exam.lock_on_d": "Ekran nazorati: imtihon oynasidan chiqishlar soni",
   "exam.paste_blocked": "Imtihon rejimida kod qo‘yish (paste) o‘chirilgan.",
-  "contests.ed_err_bad_start": "Boshlanish sanasi va vaqtini to‘liq kiriting."
+  "contests.ed_err_bad_start": "Boshlanish sanasi va vaqtini to‘liq kiriting.",
+  "exam.load_confirm": "Muharrirdagi hozirgi kod shu yuborish kodi bilan almashtirilsinmi?",
+  "exam.show_more": "Yana ko‘rsatish ({n})"
 }

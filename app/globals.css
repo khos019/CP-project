@@ -6068,3 +6068,20 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .dt24-time{display:inline-flex;align-items:center;gap:4px;flex:none}
 .dt24-time select{width:auto;min-width:64px;font-variant-numeric:tabular-nums;font-family:var(--font-mono)}
 .dt24-time b{color:var(--muted)}
+
+/* O‘quvchining yuborishlari: qator ochiladi, 5 tadan keyin "Yana ko‘rsatish". */
+.ex-history h3{display:flex;align-items:center;gap:8px}
+.ex-history h3 small{font-weight:600}
+.ex-history li{display:block;padding:0}
+.ex-sub-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;padding:8px 6px;border:0;background:none;
+ font:inherit;font-size:12.5px;color:var(--ink);text-align:left;cursor:pointer;border-radius:8px}
+.ex-sub-row:hover{background:var(--surface-2)}
+.ex-history li.open .ex-sub-row{background:var(--surface-2)}
+.ex-sub-caret{margin-left:auto;color:var(--dim);font-size:11px}
+.ex-sub-detail{display:grid;gap:var(--s2);padding:4px 6px var(--s3)}
+.ex-sub-detail .codeblock{margin:0;max-height:360px;overflow:auto}
+.ex-sub-detail .tc-subtable{margin-top:0}
+.ex-sub-detail>.secondary{justify-self:start}
+.ex-more{width:100%;margin-top:var(--s2);padding:8px;border:1px dashed var(--line);border-radius:10px;background:none;
+ color:var(--muted);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
+.ex-more:hover{color:var(--ink);border-color:var(--line-strong)}

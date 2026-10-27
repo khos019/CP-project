@@ -10,7 +10,7 @@ import { verdictLabel } from "./social-ui";
 import { noCopy, COPYABLE } from "./no-copy";
 import { Clock } from "./Contests";
 import { publicRpc, ownerRpc, when, lasting, countdown, LANGS } from "./contest-data";
-import { TIcon, I, SubtaskTable, ErrorReport } from "./teacher-ui";
+import { TIcon, I, SubtaskTable, ErrorReport, SourceView } from "./teacher-ui";
 import { topicColor, posLabel, readJudgeStream, type ExamInfo, type ExamMine, type ExamProblem, type ScoredReply } from "./teacher-data";
 
 /* A student's exam, /exam/<code> (085).
@@ -382,18 +382,70 @@ function ProblemView({ lang, p, finished, scored, submissions, onJudged }: {
           submitLabel={t("exam.submit")} verdict={verdict} busy={busy} />}
       {last && <ErrorReport lang={lang} verdict={String(last.verdict || "")} details={last.details} />}
       {scored && last?.subtasks && last.subtasks.length > 0 && <SubtaskTable lang={lang} rows={last.subtasks} />}
-      {submissions.length > 0 && <section className="panel ex-history">
-        <h3>{t("exam.my_submissions")}</h3>
-        <ul>{submissions.map((s) => <li key={s.id}>
+      {submissions.length > 0 && <MySubmissions lang={lang} submissions={submissions} finished={finished} scored={scored}
+        onLoad={(source, language) => {
+          if (code.trim() !== source.trim() && !confirm(t("exam.load_confirm"))) return;
+          // The draft goes under the submission's language, not the one on screen.
+          setLanguage(language); setCode(source); writeDraft(p.key, language, source, STARTER[language]);
+        }} />}
+    </div>
+  </div>;
+}
+
+/* The student's own submissions to one problem, newest first. Five show; the
+   rest wait behind "show more", so a student who submits thirty times keeps
+   the editor in view. A row opens to its code, coloured, with the compiler's
+   message and the subtasks, and a button that puts that code back in the
+   editor. */
+const SHOWN = 5;
+type Submission = Extract<ExamMine, { ok: true }>["submissions"][number];
+type Code = { source: string; language: EditorLang; verdict?: string; details?: string | null } | null;
+
+function MySubmissions({ lang, submissions, finished, scored, onLoad }: {
+  lang: Lang; submissions: Submission[]; finished: boolean; scored: boolean;
+  onLoad: (source: string, language: EditorLang) => void;
+}) {
+  const t = translator(lang);
+  const [limit, setLimit] = useState(SHOWN);
+  const [open, setOpen] = useState<string | null>(null);
+  const [codes, setCodes] = useState<Record<string, Code>>({});
+  const toggle = (id: string) => {
+    if (open === id) { setOpen(null); return; }
+    setOpen(id);
+    if (codes[id] !== undefined) return;
+    void ownerRpc<Code>("exam_submission_code", { p_id: id }).then((got) => {
+      setCodes((c) => ({ ...c, [id]: got.ok ? got.data : null }));
+    });
+  };
+  const shown = submissions.slice(0, limit);
+  return <section className="panel ex-history">
+    <h3>{t("exam.my_submissions")} <small className="muted">{submissions.length}</small></h3>
+    <ul>{shown.map((s) => {
+      const c = codes[s.id];
+      return <li key={s.id} className={open === s.id ? "open" : undefined}>
+        <button type="button" className="ex-sub-row" onClick={() => toggle(s.id)} aria-expanded={open === s.id}>
           <span className="mono muted">{new Date(s.created_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
           <span className={`tc-verdict ${s.verdict === "ACCEPTED" ? "ok" : "bad"}`}>{verdictLabel(s.verdict, lang)}</span>
           {s.score !== null && <span className="mono"><b>{s.score}</b>/{s.max_score}</span>}
           <span className="muted mono">{LANGS[s.language] || s.language}</span>
-          {!finished && <button type="button" className="tc-link" onClick={() => void ownerRpc<{ source: string; language: EditorLang } | null>("exam_submission_code", { p_id: s.id }).then((got) => {
-            if (got.ok && got.data) { setLanguage(got.data.language); edit(got.data.source); }
-          })}>{t("exam.load_code")}</button>}
-        </li>)}</ul>
-      </section>}
-    </div>
-  </div>;
+          <span className="ex-sub-caret" aria-hidden>{open === s.id ? "▴" : "▾"}</span>
+        </button>
+        {open === s.id && <div className="ex-sub-detail">
+          {scored && s.subtasks?.length > 0 && <SubtaskTable lang={lang} rows={s.subtasks} />}
+          <ErrorReport lang={lang} verdict={s.verdict} details={c?.details} />
+          {c === undefined ? <p className="muted tc-small">{t("teacher.loading")}</p>
+            : c ? <>
+              <SourceView source={c.source} language={c.language} verdict={s.verdict} details={c.details} />
+              {!finished && <button type="button" className="secondary tc-sm" onClick={() => onLoad(c.source, c.language)}>
+                <TIcon d={I.upload} />{t("exam.load_code")}
+              </button>}
+            </>
+            : <p className="muted tc-small">{t("teacher.code_unavailable")}</p>}
+        </div>}
+      </li>;
+    })}</ul>
+    {submissions.length > limit && <button type="button" className="ex-more" onClick={() => setLimit((n) => n + 10)}>
+      {t("exam.show_more", { n: submissions.length - limit })}
+    </button>}
+  </section>;
 }

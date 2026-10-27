@@ -1072,7 +1072,7 @@
   "exam.err_not_started": "The exam has not started yet.",
   "exam.err_forbidden": "You may not submit to this problem.",
   "exam.my_submissions": "My submissions",
-  "exam.load_code": "Load code",
+  "exam.load_code": "Load into the editor",
   "teacher.err_compile": "Compilation error",
   "teacher.err_runtime": "Runtime error",
   "teacher.err_line": "line {n}",
@@ -1093,5 +1093,7 @@
   "exam.lock_count": "Times left: {n}",
   "exam.lock_on_d": "Screen watch: times you left the exam window",
   "exam.paste_blocked": "Pasting is disabled in exam mode.",
-  "contests.ed_err_bad_start": "Enter the full start date and time."
+  "contests.ed_err_bad_start": "Enter the full start date and time.",
+  "exam.load_confirm": "Replace the code in the editor with this submission?",
+  "exam.show_more": "Show more ({n})"
 }
