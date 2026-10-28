@@ -690,6 +690,9 @@ export type MessageThread = {
   /* Migration 080; absent before it, which the inbox reads as "no ticks". */
   last_read?: boolean;
   last_edited?: boolean;
+  /* Migration 090: every message is the owner's announcement, nobody replied.
+     Absent before it, which sorts the thread like any other. */
+  site_only?: boolean;
 };
 
 export type Message = {

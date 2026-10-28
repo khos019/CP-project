@@ -167,6 +167,12 @@ const sendError = (e: ApiError, t: (typeof T)["uz"]) =>
   : e === "not-migrated" ? t.notMigrated
   : t.errNet;
 
+/* People who wrote come before threads that are only the owner's own
+   announcement (the welcome message every new account gets), newest first
+   within each — as my_message_threads sorts them since 090. */
+const byInbox = (a: MessageThread, b: MessageThread) =>
+  Number(a.site_only ?? false) - Number(b.site_only ?? false) || Date.parse(b.last_at) - Date.parse(a.last_at);
+
 /* Links in a message open in a new tab. Only http(s) is turned into a link,
    and the text is never parsed as HTML, so a body cannot inject markup. */
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
@@ -360,9 +366,9 @@ export function Messages({
   const loadThreads = useCallback(async () => {
     const result = await fetchThreads();
     if (result.ok) {
-      // The server already sorts newest first; sorting again here keeps that
+      // The server already sorts this way; sorting again here keeps that
       // true for the rows this screen adds or updates on its own.
-      setThreads([...(result.data || [])].sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at)));
+      setThreads([...(result.data || [])].sort(byInbox));
       setFatal(null);
     } else if (result.error === "not-migrated") {
       setFatal("not-migrated");
