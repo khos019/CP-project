@@ -58,7 +58,7 @@ export function Exam({ lang, code, signed, authLoading, onSignIn, onTeacher }: {
     const got = await ownerRpc("exam_join", { p_code: code, p_full_name: name.trim() });
     setBusy(false);
     if (!got.ok) {
-      const key = ["finished", "closed", "bad_name", "not_found"].find((k) => got.error.includes(k));
+      const key = ["already_sat", "finished", "closed", "bad_name", "not_found"].find((k) => got.error.includes(k));
       setNote(key ? t(`exam.join_${key}`) : t("teacher.err_generic", { error: got.error }));
       return;
     }

@@ -28,11 +28,16 @@ export type ProblemFull = {
 export type ExamSummary = {
   id: string; code: string; title: string; starts_at: string; duration_minutes: number;
   participants: number; problems: number; topics: string[];
+  /** 088: set on a make-up sitting, with the exam it belongs to. */
+  parent_id?: string | null; parent_title?: string | null;
 };
 export type ExamFull = {
   id: string; code: string; title: string; description: string; starts_at: string; duration_minutes: number;
   late_join: boolean; show_scores: boolean; participants: number;
-  slots: { topic_id: string; count: number }[];
+  /** 087 / 088, absent before those run. */
+  lock_screen?: boolean; parent_id?: string | null;
+  /** problem_id (088): a problem picked by hand rather than drawn from the topic. */
+  slots: { topic_id: string; count: number; problem_id?: string | null }[];
 };
 export type ResultCell = { pos: number; problem_id: string; title: string; kind: ProblemKind; score: number; max: number; attempts: number };
 export type ResultRow = {

@@ -21,7 +21,8 @@ import {
 export function TeacherExams({ lang, parts, bank, onNavigate }: {
   lang: Lang; parts: string[]; bank: Bank; onNavigate: (sub: string | null) => void;
 }) {
-  if (parts[0] === "exam" && parts[1] === "new") return <ExamEditor lang={lang} id={null} bank={bank} onNavigate={onNavigate} />;
+  // /teacher/exam/new/<id>: a make-up of that exam (088).
+  if (parts[0] === "exam" && parts[1] === "new") return <ExamEditor key={parts[2] || "new"} lang={lang} id={null} makeupOf={parts[2] || null} bank={bank} onNavigate={onNavigate} />;
   if (parts[0] === "exam" && parts[1] && parts[2] === "edit") return <ExamEditor lang={lang} id={parts[1]} bank={bank} onNavigate={onNavigate} />;
   if (parts[0] === "exam" && parts[1]) return <ExamDashboard key={parts[1]} lang={lang} id={parts[1]} onNavigate={onNavigate} />;
   return <ExamList lang={lang} bank={bank} onNavigate={onNavigate} />;
@@ -87,6 +88,7 @@ function ExamList({ lang, bank, onNavigate }: { lang: Lang; bank: Bank; onNaviga
               <span className="tc-code mono">{e.code}</span>
             </div>
             <h3>{e.title}</h3>
+            {e.parent_title && <span className="tc-makeup-chip">{t("teacher.makeup_chip", { title: e.parent_title })}</span>}
             <div className="tc-card-meta">
               <span><TIcon d={I.clock} size={13} />{when(e.starts_at, lang)} · {lasting(e.duration_minutes, lang)}</span>
               <span><TIcon d={I.users} size={13} />{t("teacher.participants_n", { n: e.participants })}</span>
@@ -111,77 +113,125 @@ function ExamList({ lang, bank, onNavigate }: { lang: Lang; bank: Bank; onNaviga
 type ExamDraft = {
   title: string; description: string; starts: string; duration: number; late_join: boolean; show_scores: boolean;
   lock_screen: boolean;   // 087: watch for students leaving the exam window
-  counts: Record<string, number>;   // topic id → problems per student
-  order: string[];                  // the topics in the order they were picked
+  counts: Record<string, number>;   // topic id → random problems per student
+  picked: string[];                 // 088: problems the teacher chose by hand, in the order chosen
+  order: string[];                  // the topics in the order they were first used
 };
 const inAnHour = () => {
   const d = new Date(Date.now() + 3600_000);
   d.setUTCMinutes(Math.ceil(d.getUTCMinutes() / 5) * 5, 0, 0);
   return toTashkentInput(d.toISOString());
 };
+const NO_ID = "00000000-0000-0000-0000-000000000000";
 
-function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | null; bank: Bank; onNavigate: (sub: string | null) => void }) {
+/* id edits an exam; makeupOf starts a make-up of that exam (088), its
+   settings copied and its date left to the teacher. */
+function ExamEditor({ lang, id, makeupOf, bank, onNavigate }: {
+  lang: Lang; id: string | null; makeupOf?: string | null; bank: Bank; onNavigate: (sub: string | null) => void;
+}) {
   const t = translator(lang);
-  const [draft, setDraft] = useState<ExamDraft | null>(id ? null : {
-    title: "", description: "", starts: inAnHour(), duration: 45, late_join: true, show_scores: true, lock_screen: true, counts: {}, order: [],
+  const source = id || makeupOf || null;
+  const [draft, setDraft] = useState<ExamDraft | null>(source ? null : {
+    title: "", description: "", starts: inAnHour(), duration: 45, late_join: true, show_scores: true, lock_screen: true,
+    counts: {}, picked: [], order: [],
   });
+  const [parentId, setParentId] = useState<string | null>(makeupOf ?? null);
   const [participants, setParticipants] = useState(0);
   const [openedAt] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openTopic, setOpenTopic] = useState<string | null>(null);
+  // Hand-picked problems and make-ups need 088; until it runs they cannot be saved.
+  const [has088, setHas088] = useState(true);
 
   useEffect(() => {
-    if (!id) return;
+    void ownerRpc("teacher_exam_makeups", { p_id: source || NO_ID }).then((got) => { if (!got.ok && got.error === "not_migrated") setHas088(false); });
+    if (!source) return;
     void Promise.all([
-      ownerRpc<ExamFull | null>("teacher_exam_get", { p_id: id }),
-      ownerRpc<{ lock_screen: boolean } | null>("teacher_exam_focus", { p_id: id }),
+      ownerRpc<ExamFull | null>("teacher_exam_get", { p_id: source }),
+      ownerRpc<{ lock_screen: boolean } | null>("teacher_exam_focus", { p_id: source }),
     ]).then(([got, focus]) => {
       if (!got.ok || !got.data) { setError(got.ok ? t("teacher.err_not_found") : rpcError(t, got.error)); return; }
       const e = got.data;
-      setParticipants(e.participants);
+      const counts: Record<string, number> = {}, picked: string[] = [], order: string[] = [];
+      for (const s of e.slots) {
+        if (s.problem_id) picked.push(s.problem_id); else counts[s.topic_id] = (counts[s.topic_id] || 0) + s.count;
+        if (!order.includes(s.topic_id)) order.push(s.topic_id);
+      }
+      if (id) { setParticipants(e.participants); setParentId(e.parent_id ?? null); }
       setDraft({
-        title: e.title, description: e.description, starts: toTashkentInput(e.starts_at), duration: e.duration_minutes,
-        late_join: e.late_join, show_scores: e.show_scores, lock_screen: focus.ok ? Boolean(focus.data?.lock_screen) : false,
-        counts: Object.fromEntries(e.slots.map((s) => [s.topic_id, s.count])), order: e.slots.map((s) => s.topic_id),
+        title: makeupOf ? `${e.title} — ${t("teacher.makeup_suffix")}` : e.title,
+        description: e.description, starts: makeupOf ? inAnHour() : toTashkentInput(e.starts_at), duration: e.duration_minutes,
+        late_join: e.late_join, show_scores: e.show_scores,
+        lock_screen: focus.ok ? Boolean(focus.data?.lock_screen) : Boolean(e.lock_screen),
+        counts, picked, order,
       });
     });
-  }, [id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!draft) return error ? <div className="notice notice-error">{error}</div> : <div className="screen-state" role="status"><span className="spinner" aria-hidden /></div>;
   const set = (patch: Partial<ExamDraft>) => setDraft({ ...draft, ...patch });
+  const problemsById = new Map(bank.topics.flatMap((x) => x.problems.map((p) => [p.id, { p, x }] as const)));
+  const pickedIn = (topic: string) => draft.picked.filter((pid) => problemsById.get(pid)?.x.id === topic);
+  const used = (topic: string, counts = draft.counts, picked = draft.picked) =>
+    (counts[topic] || 0) > 0 || picked.some((pid) => problemsById.get(pid)?.x.id === topic);
+  const withOrder = (counts: Record<string, number>, picked: string[], topic: string) => {
+    const order = draft.order.filter((x) => used(x, counts, picked));
+    return used(topic, counts, picked) && !order.includes(topic) ? [...order, topic] : order;
+  };
   const setCount = (topic: string, n: number) => {
     const counts = { ...draft.counts };
-    let order = draft.order.filter((x) => x !== topic);
-    if (n > 0) { counts[topic] = n; order = draft.order.includes(topic) ? draft.order : [...draft.order, topic]; }
-    else delete counts[topic];
-    set({ counts, order });
+    if (n > 0) counts[topic] = n; else delete counts[topic];
+    set({ counts, order: withOrder(counts, draft.picked, topic) });
+  };
+  const togglePick = (topic: string, pid: string) => {
+    const picked = draft.picked.includes(pid) ? draft.picked.filter((x) => x !== pid) : [...draft.picked, pid];
+    // A hand-picked problem leaves the random pool, so the random count may have to drop.
+    const ready = bank.topics.find((x) => x.id === topic)?.problems.filter((p) => p.tests > 0).length ?? 0;
+    const counts = { ...draft.counts };
+    const left = ready - picked.filter((x) => problemsById.get(x)?.x.id === topic).length;
+    if ((counts[topic] || 0) > left) { if (left > 0) counts[topic] = left; else delete counts[topic]; }
+    set({ picked, counts, order: withOrder(counts, picked, topic) });
   };
 
-  const picked = draft.order.filter((x) => draft.counts[x] > 0).map((x) => bank.topics.find((y) => y.id === x)).filter(Boolean) as Bank["topics"];
-  const perStudent = picked.reduce((s, x) => s + draft.counts[x.id], 0);
-  const range = picked.reduce((acc, x) => {
-    const pts = x.problems.filter((p) => p.tests > 0).map((p) => p.points).sort((a, b) => a - b);
-    const n = draft.counts[x.id];
-    return { lo: acc.lo + pts.slice(0, n).reduce((s, v) => s + v, 0), hi: acc.hi + pts.slice(-n).reduce((s, v) => s + v, 0) };
+  /* The slots in the order students will see them: per topic, its hand-picked
+     problems, then its random draw. */
+  const topics = draft.order.filter((x) => used(x)).map((x) => bank.topics.find((y) => y.id === x)).filter(Boolean) as Bank["topics"];
+  const plan = topics.flatMap((x) => [
+    ...pickedIn(x.id).map((pid) => ({ kind: "pick" as const, x, pid, title: problemsById.get(pid)?.p.title || "" })),
+    ...Array.from({ length: draft.counts[x.id] || 0 }, (_, k) => ({ kind: "random" as const, x, k })),
+  ]);
+  const perStudent = plan.length;
+  const range = topics.reduce((acc, x) => {
+    const fixed = pickedIn(x.id).reduce((s, pid) => s + (problemsById.get(pid)?.p.points || 0), 0);
+    const pool = x.problems.filter((p) => p.tests > 0 && !draft.picked.includes(p.id)).map((p) => p.points).sort((a, b) => a - b);
+    const n = draft.counts[x.id] || 0;
+    return { lo: acc.lo + fixed + pool.slice(0, n).reduce((s, v) => s + v, 0), hi: acc.hi + fixed + pool.slice(pool.length - n).reduce((s, v) => s + v, 0) };
   }, { lo: 0, hi: 0 });
   const warnings: string[] = [];
-  for (const x of picked) {
-    const ready = x.problems.filter((p) => p.tests > 0);
-    if (ready.length < draft.counts[x.id]) warnings.push(t("teacher.warn_short", { topic: x.title, n: ready.length }));
-    else if (ready.length === draft.counts[x.id]) warnings.push(t("teacher.warn_same", { topic: x.title }));
-    if (new Set(ready.map((p) => p.points)).size > 1) warnings.push(t("teacher.warn_points", { topic: x.title }));
+  for (const x of topics) {
+    const n = draft.counts[x.id] || 0;
+    if (!n) continue;
+    const pool = x.problems.filter((p) => p.tests > 0 && !draft.picked.includes(p.id));
+    if (pool.length === n) warnings.push(t("teacher.warn_same", { topic: x.title }));
+    if (new Set(pool.map((p) => p.points)).size > 1) warnings.push(t("teacher.warn_points", { topic: x.title }));
   }
+  const needs088 = !has088 && (draft.picked.length > 0 || Boolean(parentId));
   const startsAt = fromTashkentInput(draft.starts);
   const started = id && startsAt ? openedAt >= new Date(startsAt).getTime() : false;
 
   const save = async () => {
-    if (!draft.title.trim() || !perStudent || !startsAt || busy) return;
+    if (!draft.title.trim() || !perStudent || !startsAt || busy || needs088) return;
     setBusy(true); setError(null);
+    const slots = topics.flatMap((x) => [
+      ...pickedIn(x.id).map((pid) => ({ topic_id: x.id, problem_id: pid })),
+      ...(draft.counts[x.id] ? [{ topic_id: x.id, count: draft.counts[x.id] }] : []),
+    ]);
     const got = await ownerRpc<{ id: string; code: string }>("teacher_exam_save", {
       p_id: id, p: {
         title: draft.title.trim(), description: draft.description.trim(), starts_at: startsAt,
         duration_minutes: draft.duration, late_join: draft.late_join, show_scores: draft.show_scores,
-        slots: picked.map((x) => ({ topic_id: x.id, count: draft.counts[x.id] })),
+        ...(parentId && !id ? { parent_id: parentId } : {}), slots,
       },
     });
     if (!got.ok) { setBusy(false); setError(rpcError(t, got.error)); return; }
@@ -201,20 +251,22 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
   const presets = [
     t("teacher.preset_bsb"), t("teacher.preset_chsb"), t("teacher.preset_test"),
   ];
+  const isMakeup = Boolean(parentId);
 
   return <div className="tc-editor">
     <div className="tc-crumbs">
-      <button type="button" className="tc-back" onClick={() => onNavigate(id ? `exam/${id}` : "exams")}><TIcon d={I.back} />{t("teacher.tab_exams")}</button>
+      <button type="button" className="tc-back" onClick={() => onNavigate(id ? `exam/${id}` : makeupOf ? `exam/${makeupOf}` : "exams")}><TIcon d={I.back} />{t("teacher.tab_exams")}</button>
       <span className="muted">/</span>
-      <b>{id ? t("teacher.exam_edit") : t("teacher.exam_new")}</b>
+      <b>{id ? t("teacher.exam_edit") : isMakeup ? t("teacher.makeup_new") : t("teacher.exam_new")}</b>
     </div>
+    {isMakeup && <div className="notice notice-info tc-makeup-note"><b>{t("teacher.makeup_title")}</b> {t("teacher.makeup_explain")}</div>}
     <div className="tc-editor-grid">
       <div className="tc-editor-main">
         <section className="panel tc-section">
           <h2 className="tc-h2"><span className="tc-num">1</span>{t("teacher.exam_sec_info")}</h2>
-          <div className="tc-presets">
+          {!isMakeup && <div className="tc-presets">
             {presets.map((p) => <button key={p} type="button" className="tc-chip-btn" onClick={() => set({ title: p })}>{p}</button>)}
-          </div>
+          </div>}
           <label className="tc-field">
             <span>{t("teacher.exam_title")}</span>
             <input value={draft.title} onChange={(e) => set({ title: e.target.value })} maxLength={120} placeholder={t("teacher.exam_title_ph")} />
@@ -254,24 +306,49 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
 
         <section className="panel tc-section">
           <h2 className="tc-h2"><span className="tc-num">2</span>{t("teacher.exam_sec_topics")}</h2>
-          <p className="muted tc-explain">{t("teacher.exam_topics_explain")}</p>
+          <p className="muted tc-explain">{t("teacher.exam_topics_explain")} {t("teacher.pick_explain")}</p>
           {started && participants > 0 && <p className="notice tc-small">{t("teacher.exam_started_edit")}</p>}
           <ul className="tc-pick">
             {bank.topics.map((x) => {
-              const ready = x.problems.filter((p) => p.tests > 0).length;
+              const readyList = x.problems.filter((p) => p.tests > 0);
+              const mine = pickedIn(x.id);
               const n = draft.counts[x.id] || 0;
-              const order = draft.order.filter((y) => draft.counts[y] > 0).indexOf(x.id);
-              return <li key={x.id} className={n ? "on" : undefined} style={{ ["--tc" as string]: topicColor(x.color) }}>
-                <span className="tc-folder-ic"><TIcon d={I.folder} /></span>
-                <div className="tc-pick-copy">
-                  <b>{order >= 0 && <span className="tc-pick-pos">{posLabel(draft.order.filter((y) => draft.counts[y] > 0).slice(0, order).reduce((s, y) => s + draft.counts[y], 0) + 1)}</span>}{x.title}</b>
-                  <small className={ready ? "muted" : "bad"}>{t("teacher.pick_ready", { n: ready, all: x.problems.length })}</small>
+              const room = Math.min(10, readyList.length - mine.length);
+              const on = n > 0 || mine.length > 0;
+              const open = openTopic === x.id;
+              return <li key={x.id} className={`${on ? "on" : ""}${open ? " open" : ""}`} style={{ ["--tc" as string]: topicColor(x.color) }}>
+                <div className="tc-pick-row">
+                  <span className="tc-folder-ic"><TIcon d={I.folder} /></span>
+                  <div className="tc-pick-copy">
+                    <b>{x.title}</b>
+                    <small className={readyList.length ? "muted" : "bad"}>
+                      {t("teacher.pick_ready", { n: readyList.length, all: x.problems.length })}
+                      {mine.length > 0 && <> · <span className="tc-pick-hand">{t("teacher.pick_hand_n", { n: mine.length })}</span></>}
+                    </small>
+                  </div>
+                  <span className="tc-pick-label">{t("teacher.pick_random")}</span>
+                  <div className="tc-stepper" role="group" aria-label={`${x.title}: ${t("teacher.pick_random")}`}>
+                    <button type="button" disabled={!n} onClick={() => setCount(x.id, n - 1)} aria-label="−">−</button>
+                    <output>{n}</output>
+                    <button type="button" disabled={n >= room} onClick={() => setCount(x.id, n + 1)} aria-label="+">+</button>
+                  </div>
                 </div>
-                <div className="tc-stepper" role="group" aria-label={x.title}>
-                  <button type="button" disabled={!n} onClick={() => setCount(x.id, n - 1)} aria-label="−">−</button>
-                  <output>{n}</output>
-                  <button type="button" disabled={!ready || n >= Math.min(10, ready)} onClick={() => setCount(x.id, n + 1)} aria-label="+">+</button>
-                </div>
+                {readyList.length > 0 && <button type="button" className="tc-pick-toggle" onClick={() => setOpenTopic(open ? null : x.id)} aria-expanded={open}>
+                  <TIcon d={I.check} size={13} />{open ? t("teacher.pick_close") : t("teacher.pick_open")}
+                </button>}
+                {open && <ul className="tc-pick-list">
+                  {readyList.map((p) => {
+                    const chosen = draft.picked.includes(p.id);
+                    return <li key={p.id}>
+                      <label className={chosen ? "on" : undefined}>
+                        <input type="checkbox" checked={chosen} onChange={() => togglePick(x.id, p.id)} />
+                        <span className={`tc-kind ${p.kind}`}>{p.kind.toUpperCase()}</span>
+                        <span className="tc-pick-name">{p.title}</span>
+                        <small className="muted">{t("teacher.points_n", { n: p.points })}</small>
+                      </label>
+                    </li>;
+                  })}
+                </ul>}
               </li>;
             })}
           </ul>
@@ -285,17 +362,21 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
           <ul className="tc-summary-list">
             <li><span>{t("teacher.max_points")}</span><b>{range.lo === range.hi ? range.hi : `${range.lo}–${range.hi}`}</b></li>
             <li><span>{t("teacher.exam_duration")}</span><b>{lasting(draft.duration, lang)}</b></li>
-            <li><span>{t("teacher.topics")}</span><b>{picked.length}</b></li>
+            <li><span>{t("teacher.topics")}</span><b>{topics.length}</b></li>
           </ul>
-          {picked.length > 0 && <ol className="tc-summary-order">
-            {picked.flatMap((x) => Array.from({ length: draft.counts[x.id] }, (_, k) => ({ x, k }))).map(({ x, k }, i) =>
-              <li key={`${x.id}-${k}`} style={{ ["--tc" as string]: topicColor(x.color) }}><b>{posLabel(i + 1)}</b>{x.title}</li>)}
+          {plan.length > 0 && <ol className="tc-summary-order">
+            {plan.map((s, i) => <li key={s.kind === "pick" ? s.pid : `${s.x.id}-${s.k}`} style={{ ["--tc" as string]: topicColor(s.x.color) }}>
+              <b>{posLabel(i + 1)}</b>
+              {s.kind === "pick" ? <span><span className="tc-summary-hand">{s.title}</span><small className="muted"> · {s.x.title}</small></span>
+                : <span>{s.x.title} <small className="muted">· {t("teacher.pick_random_one")}</small></span>}
+            </li>)}
           </ol>}
           {warnings.length > 0 && <ul className="tc-issues">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
-          <p className="muted tc-small"><TIcon d={I.shuffle} size={13} /> {t("teacher.random_explain")}</p>
+          <p className="muted tc-small"><TIcon d={I.shuffle} size={13} /> {isMakeup ? t("teacher.makeup_random") : t("teacher.random_explain")}</p>
+          {needs088 && <div className="notice notice-error">{t("teacher.need_088")}</div>}
           {error && <div className="notice notice-error">{error}</div>}
-          <button type="button" className="primary tc-save" disabled={busy || !draft.title.trim() || !perStudent || !startsAt} onClick={() => void save()}>
-            {busy ? t("teacher.saving") : id ? t("teacher.save") : t("teacher.exam_create")}
+          <button type="button" className="primary tc-save" disabled={busy || !draft.title.trim() || !perStudent || !startsAt || needs088} onClick={() => void save()}>
+            {busy ? t("teacher.saving") : id ? t("teacher.save") : isMakeup ? t("teacher.makeup_create") : t("teacher.exam_create")}
           </button>
           {id && <button type="button" className="pill danger tc-save" onClick={() => void remove()}><TIcon d={I.trash} />{t("teacher.exam_delete")}</button>}
         </div>
@@ -307,6 +388,10 @@ function ExamEditor({ lang, id, bank, onNavigate }: { lang: Lang; id: string | n
 /* ------------------------------------------------------------- dashboard */
 
 type DashTab = "results" | "submissions" | "spread";
+type Focus = { lock_screen: boolean; leaves: Record<string, { n: number; last: string }> } | null;
+type Makeup = { id: string; code: string; title: string; starts_at: string; duration_minutes: number; participants: number;
+  results: Results | null; focus: Focus };
+type Row = Results["rows"][number] & { examId: string; makeup: string | null; leaves: { n: number; last: string } | null };
 
 function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNavigate: (sub: string | null) => void }) {
   const t = translator(lang);
@@ -317,21 +402,38 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
   const [who, setWho] = useState<string | null>(null);
   const [stamp, setStamp] = useState(0);
   // 087: whether the exam watches the window, and who left it how often.
-  const [focus, setFocus] = useState<{ lock_screen: boolean; leaves: Record<string, { n: number; last: string }> } | null>(null);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  // 088: the exam this one is a make-up of, and this exam's own make-ups with their results.
+  const [parentId, setParentId] = useState<string | null>(null);
+  const [makeups, setMakeups] = useState<Makeup[]>([]);
 
   const fetchResults = () => Promise.all([
     ownerRpc<Results | null>("teacher_exam_results", { p_id: id }),
-    ownerRpc<typeof focus>("teacher_exam_focus", { p_id: id }),
-  ]).then(([got, f]) => {
+    ownerRpc<Focus>("teacher_exam_focus", { p_id: id }),
+    ownerRpc<ExamFull | null>("teacher_exam_get", { p_id: id }),
+    ownerRpc<Omit<Makeup, "results" | "focus">[]>("teacher_exam_makeups", { p_id: id }),
+  ]).then(async ([got, f, me, mk]) => {
     if (!got.ok) { setError(rpcError(t, got.error)); return; }
     if (!got.data) { setError(t("teacher.err_not_found")); return; }
+    const list = mk.ok ? mk.data || [] : [];
+    const full = await Promise.all(list.map(async (m) => {
+      const [r, fo] = await Promise.all([
+        ownerRpc<Results | null>("teacher_exam_results", { p_id: m.id }),
+        ownerRpc<Focus>("teacher_exam_focus", { p_id: m.id }),
+      ]);
+      return { ...m, results: r.ok ? r.data : null, focus: fo.ok ? fo.data : null };
+    }));
     setData(got.data);
     if (f.ok) setFocus(f.data);
+    setParentId(me.ok ? me.data?.parent_id ?? null : null);
+    setMakeups(full);
     setStamp(Date.now());
   });
   const load = async () => { await fetchResults(); };
-  const loadSubs = (user: string | null) => ownerRpc<ExamSubmission[] | null>("teacher_exam_submissions", { p_id: id, p_user: user })
-    .then((got) => { if (got.ok) setSubs(got.data || []); });
+  // The submissions of the exam and of every make-up, newest first.
+  const loadSubs = (user: string | null) => Promise.all([id, ...makeups.map((m) => m.id)].map((x) =>
+    ownerRpc<ExamSubmission[] | null>("teacher_exam_submissions", { p_id: x, p_user: user })))
+    .then((all) => setSubs(all.flatMap((g) => (g.ok ? g.data || [] : [])).sort((a, b) => b.created_at.localeCompare(a.created_at))));
   useEffect(() => { void fetchResults(); }, [id]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = useNow((n) => Boolean(data) && phaseOf(data!.exam, n) !== "finished");
@@ -342,24 +444,36 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
     const timer = window.setInterval(() => { void load(); if (tab === "submissions") void loadSubs(who); }, 20_000);
     return () => window.clearInterval(timer);
   }, [phase, tab, who]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (tab === "submissions") void loadSubs(who); }, [tab, who]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === "submissions") void loadSubs(who); }, [tab, who, makeups.length]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* One table for the exam and its make-ups (088): every row knows which
+     sitting it came from, for its badge, its leaves and removing it. */
+  const rows = useMemo<Row[]>(() => {
+    if (!data) return [];
+    const own = data.rows.map((r) => ({ ...r, examId: id, makeup: null, leaves: focus?.leaves?.[r.user_id] ?? null }));
+    const late = makeups.flatMap((m) => (m.results?.rows || []).map((r) => ({ ...r, examId: m.id, makeup: m.code, leaves: m.focus?.leaves?.[r.user_id] ?? null })));
+    return [...own, ...late].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  }, [data, makeups, focus, id]);
+  const columns = useMemo(() => {
+    const all = [...(data?.columns || [])];
+    for (const m of makeups) for (const c of m.results?.columns || []) if (!all.some((x) => x.pos === c.pos)) all.push(c);
+    return all.sort((a, b) => a.pos - b.pos);
+  }, [data, makeups]);
   const stats = useMemo(() => {
-    if (!data?.rows.length) return null;
-    const pct = data.rows.map((r) => (r.max ? (100 * r.total) / r.max : 0));
+    if (!rows.length) return null;
+    const pct = rows.map((r) => (r.max ? (100 * r.total) / r.max : 0));
     return {
       avg: Math.round(pct.reduce((s, v) => s + v, 0) / pct.length),
-      full: data.rows.filter((r) => r.max && r.total === r.max).length,
-      started: data.rows.filter((r) => r.last_at).length,
+      full: rows.filter((r) => r.max && r.total === r.max).length,
+      started: rows.filter((r) => r.last_at).length,
     };
-  }, [data]);
+  }, [rows]);
 
   if (error) return <div className="notice notice-error">{error}</div>;
   if (!data) return <div className="screen-state" role="status"><span className="spinner" aria-hidden /></div>;
   const e = data.exam;
   const { start, end } = windowOf(e);
-  const watched = Boolean(focus?.lock_screen);
-  const leavesOf = (user: string) => focus?.leaves?.[user]?.n ?? 0;
+  const watched = Boolean(focus?.lock_screen) || makeups.some((m) => m.focus?.lock_screen);
   const livePhase = phaseOf(e, now);
 
   const setEnd = async (ms: number) => {
@@ -369,9 +483,9 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
     if (!got.ok) { setError(rpcError(t, got.error)); return; }
     await load();
   };
-  const kick = async (user: string, name: string) => {
+  const kick = async (exam: string, user: string, name: string) => {
     if (!confirm(t("teacher.remove_confirm", { name }))) return;
-    const got = await ownerRpc("teacher_exam_remove", { p_id: id, p_user: user });
+    const got = await ownerRpc("teacher_exam_remove", { p_id: exam, p_user: user });
     if (got.ok) await load();
   };
 
@@ -379,16 +493,16 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
      so the teacher can sort, average or turn points into grades in Excel. */
   const exportXlsx = () => {
     const head = ["#", t("teacher.col_student"), "Username",
-      ...data.columns.map((c) => `${posLabel(c.pos)} — ${c.topic}`), t("teacher.col_total"), t("teacher.col_max"), "%",
-      ...(watched ? [t("teacher.col_leaves")] : [])];
-    const rows = data.rows.map((r, i) => [
+      ...columns.map((c) => `${posLabel(c.pos)} — ${c.topic}`), t("teacher.col_total"), t("teacher.col_max"), "%",
+      ...(watched ? [t("teacher.col_leaves")] : []), ...(makeups.length ? [t("teacher.col_makeup")] : [])];
+    const body = rows.map((r, i) => [
       i + 1, r.name, r.username,
-      ...data.columns.map((c) => r.cells.find((x) => x.pos === c.pos)?.score ?? null),
+      ...columns.map((c) => r.cells.find((x) => x.pos === c.pos)?.score ?? null),
       r.total, r.max, r.max ? Math.round((100 * r.total) / r.max) : 0,
-      ...(watched ? [leavesOf(r.user_id)] : []),
+      ...(watched ? [r.leaves?.n ?? 0] : []), ...(makeups.length ? [r.makeup ?? ""] : []),
     ]);
-    const widths = [5, 28, 16, ...data.columns.map((c) => Math.max(12, c.topic.length + 5)), 8, 11, 6, ...(watched ? [12] : [])];
-    const bytes = xlsx(e.title, [head, ...rows], widths);
+    const widths = [5, 28, 16, ...columns.map((c) => Math.max(12, c.topic.length + 5)), 8, 11, 6, ...(watched ? [12] : []), ...(makeups.length ? [16] : [])];
+    const bytes = xlsx(e.title, [head, ...body], widths);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const a = document.createElement("a");
     a.href = url;
@@ -408,16 +522,20 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
           {watched && <span className="tc-chip tc-lock-chip">{t("teacher.lock_on")}</span>}
         </span>
         <h2>{e.title}</h2>
+        {parentId && <p className="tc-makeup-of">{t("teacher.makeup_of")} <a href={`/teacher/exam/${parentId}`} onClick={linkTo(() => onNavigate(`exam/${parentId}`))}>{t("teacher.makeup_parent")}</a></p>}
         {e.description && <p className="muted">{e.description}</p>}
         <div className="tc-card-meta">
           <span><TIcon d={I.clock} size={13} />{when(e.starts_at, lang)} · {lasting(e.duration_minutes, lang)}</span>
           <span><TIcon d={I.users} size={13} />{t("teacher.participants_n", { n: data.rows.length })}</span>
+          {makeups.length > 0 && <span><TIcon d={I.users} size={13} />{t("teacher.makeup_count", { n: makeups.reduce((s, m) => s + m.participants, 0) })}</span>}
         </div>
         <div className="tc-dash-actions">
           <a className="secondary tc-sm" href={`/teacher/exam/${id}/edit`} onClick={linkTo(() => onNavigate(`exam/${id}/edit`))}><TIcon d={I.edit} />{t("teacher.exam_edit")}</a>
           {livePhase === "live" && <button type="button" className="secondary tc-sm" onClick={() => void setEnd(end + 10 * 60_000)}><TIcon d={I.plus} />{t("teacher.extend_10")}</button>}
           {livePhase === "live" && <button type="button" className="pill danger tc-sm" onClick={() => void setEnd(Date.now())}>{t("teacher.finish_now")}</button>}
           <a className="secondary tc-sm" href={`/exam/${e.code}`} target="_blank" rel="noreferrer"><TIcon d={I.eye} />{t("teacher.open_as_student")}</a>
+          {!parentId && <a className="secondary tc-sm" href={`/teacher/exam/new/${id}`} onClick={linkTo(() => onNavigate(`exam/new/${id}`))}
+            title={t("teacher.makeup_hint")}><TIcon d={I.plus} />{t("teacher.makeup_button")}</a>}
         </div>
       </div>
       <div className="tc-share">
@@ -431,8 +549,20 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
       </div>
     </header>
 
+    {makeups.length > 0 && <section className="panel tc-makeups">
+      <h3>{t("teacher.makeups_title")}</h3>
+      <ul>{makeups.map((m) => <li key={m.id}>
+        <a href={`/teacher/exam/${m.id}`} onClick={linkTo(() => onNavigate(`exam/${m.id}`))}>
+          <PhaseChip lang={lang} phase={phaseOf(m, now)} />
+          <span className="tc-code mono">{m.code}</span>
+          <span>{when(m.starts_at, lang)}</span>
+          <span className="muted">{t("teacher.participants_n", { n: m.participants })}</span>
+        </a>
+      </li>)}</ul>
+    </section>}
+
     {stats && <div className="tc-stats">
-      <div className="panel"><b>{data.rows.length}</b><small>{t("teacher.stat_joined")}</small></div>
+      <div className="panel"><b>{rows.length}</b><small>{t("teacher.stat_joined")}</small></div>
       <div className="panel"><b>{stats.started}</b><small>{t("teacher.stat_submitted")}</small></div>
       <div className="panel"><b>{stats.avg}%</b><small>{t("teacher.stat_avg")}</small></div>
       <div className="panel"><b>{stats.full}</b><small>{t("teacher.stat_full")}</small></div>
@@ -445,31 +575,31 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
       <span className="tc-subtabs-right">
         {stamp > 0 && <small className="muted">{t("teacher.updated_at", { t: new Date(stamp).toLocaleTimeString(lang === "uz" ? "uz-UZ" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) })}</small>}
         <button type="button" className="tc-icon-btn" onClick={() => void load()} title={t("teacher.refresh")}><TIcon d={I.refresh} /></button>
-        {tab === "results" && data.rows.length > 0 && <button type="button" className="secondary tc-sm" onClick={exportXlsx}><TIcon d={I.down} />{t("teacher.export_csv")}</button>}
+        {tab === "results" && rows.length > 0 && <button type="button" className="secondary tc-sm" onClick={exportXlsx}><TIcon d={I.down} />{t("teacher.export_csv")}</button>}
       </span>
     </div>
 
-    {tab === "results" && (data.rows.length ? <div className="panel tc-table-wrap">
+    {tab === "results" && (rows.length ? <div className="panel tc-table-wrap">
       <table className="tc-results">
         <thead><tr>
           <th>#</th><th className="left">{t("teacher.col_student")}</th>
-          {data.columns.map((c) => <th key={c.pos} title={c.topic} style={{ ["--tc" as string]: topicColor(c.color) }}>
+          {columns.map((c) => <th key={c.pos} title={c.topic} style={{ ["--tc" as string]: topicColor(c.color) }}>
             <span className="tc-col-pos">{posLabel(c.pos)}</span><small>{c.topic}</small>
           </th>)}
           <th>{t("teacher.col_total")}</th><th>%</th>
           {watched && <th title={t("teacher.col_leaves_d")}>{t("teacher.col_leaves")}</th>}
           <th aria-label={t("teacher.actions")} />
         </tr></thead>
-        <tbody>{data.rows.map((r, i) => {
+        <tbody>{rows.map((r, i) => {
           const pct = r.max ? Math.round((100 * r.total) / r.max) : 0;
-          return <tr key={r.user_id}>
+          return <tr key={`${r.examId}:${r.user_id}`}>
             <td className="mono">{i + 1}</td>
             <td className="left">
               <button type="button" className="tc-who" onClick={() => { setWho(r.user_id); setTab("submissions"); }}>
-                <b>{r.name}</b><small className="muted">@{r.username}</small>
+                <b>{r.name}{r.makeup && <span className="tc-makeup-tag" title={r.makeup}>{t("teacher.makeup_tag")}</span>}</b><small className="muted">@{r.username}</small>
               </button>
             </td>
-            {data.columns.map((c) => {
+            {columns.map((c) => {
               const cell = r.cells.find((x) => x.pos === c.pos);
               if (!cell) return <td key={c.pos} className="tc-cell none">·</td>;
               const ratio = cell.max ? cell.score / cell.max : 0;
@@ -480,10 +610,10 @@ function ExamDashboard({ lang, id, onNavigate }: { lang: Lang; id: string; onNav
             })}
             <td className="mono tc-total"><b>{r.total}</b><small>/{r.max}</small></td>
             <td><span className="tc-pct" style={{ ["--p" as string]: `${pct}%` }}>{pct}%</span></td>
-            {watched && <td><span className={`tc-leaves${leavesOf(r.user_id) ? " on" : ""}`}
-              title={focus?.leaves?.[r.user_id]?.last ? new Date(focus.leaves[r.user_id].last).toLocaleTimeString("en-GB") : undefined}>
-              {leavesOf(r.user_id)}</span></td>}
-            <td className="tc-row-act"><button type="button" className="tc-icon-btn danger" onClick={() => void kick(r.user_id, r.name)} title={t("teacher.remove")}><TIcon d={I.x} size={14} /></button></td>
+            {watched && <td><span className={`tc-leaves${r.leaves?.n ? " on" : ""}`}
+              title={r.leaves?.last ? new Date(r.leaves.last).toLocaleTimeString("en-GB") : undefined}>
+              {r.leaves?.n ?? 0}</span></td>}
+            <td className="tc-row-act"><button type="button" className="tc-icon-btn danger" onClick={() => void kick(r.examId, r.user_id, r.name)} title={t("teacher.remove")}><TIcon d={I.x} size={14} /></button></td>
           </tr>;
         })}</tbody>
       </table>
