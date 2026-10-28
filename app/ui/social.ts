@@ -11,7 +11,7 @@
  * (migration 015), which decide per caller whether it may be read at all.
  */
 
-import { readToken, supabaseConfig } from "./session";
+import { readToken, rememberPeople, supabaseConfig, type PublicPerson } from "./session";
 
 export type FriendRow = {
   id: string;
@@ -68,13 +68,15 @@ const open = (path: string) => {
 // ------------------------------------------------------------------- friends
 /** The people this account follows, newest first. Null when signed out. */
 export async function fetchFriends(): Promise<FriendRow[] | null> {
-  const r = auth("friends?select=created_at,profiles!friends_friend_id_fkey(id,username,display_name,avatar_url,duel_rating,solved_count)&order=created_at.desc");
+  const r = auth("friends?select=created_at,profiles!friends_friend_id_fkey(id,username,display_name,avatar_url,role,duel_rating,solved_count,created_at)&order=created_at.desc");
   if (!r) return null;
   try {
     const res = await fetch(r.url, { headers: r.headers });
     if (!res.ok) return null;
     const rows = (await res.json()) as Array<{ created_at: string; profiles: Omit<FriendRow, "since"> | null }>;
     if (!Array.isArray(rows)) return null;
+    // The list opens these profiles, so they are drawn at once from here.
+    rememberPeople(rows.flatMap((row) => (row.profiles ? [row.profiles as unknown as PublicPerson] : [])));
     return rows
       .filter((row) => row.profiles)
       .map((row) => ({ ...(row.profiles as Omit<FriendRow, "since">), since: row.created_at }));

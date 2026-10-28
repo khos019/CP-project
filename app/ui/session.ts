@@ -321,6 +321,8 @@ export async function fetchProfileResult(token: string): Promise<ProfileFetch> {
   if (!url || !key) return { ok: false, reason: "offline" };
   if (!token) return { ok: false, reason: "invalid" };
   const headers = { apikey: key, Authorization: `Bearer ${token}` };
+  // The column probe does not depend on the account, so it runs alongside it.
+  const columnsAsked = profileColumns();
   try {
     const account = await fetch(`${url}/auth/v1/user`, { headers });
     // 401/403 means this token is not a session. Anything else — a 5xx, a
@@ -328,7 +330,7 @@ export async function fetchProfileResult(token: string): Promise<ProfileFetch> {
     if (!account.ok) return { ok: false, reason: account.status === 401 || account.status === 403 ? "invalid" : "offline" };
     const user = (await account.json()) as { id?: string; email?: string };
     if (!user.id) return { ok: false, reason: "invalid" };
-    const columns = await profileColumns();
+    const columns = await columnsAsked;
     const rows = await fetch(`${url}/rest/v1/profiles?id=eq.${user.id}&select=${columns}`, { headers });
     if (!rows.ok) return { ok: false, reason: "offline" };
     const list = (await rows.json()) as Array<Omit<Profile, "email">>;
@@ -533,12 +535,13 @@ export async function fetchLeaderboard(page = 0): Promise<{ rows: LeaderRow[]; t
   if (!url || !key) return null;
   try {
     const response = await fetch(
-      `${url}/rest/v1/profiles?select=id,username,display_name,avatar_url,duel_rating,solved_count&order=duel_rating.desc,solved_count.desc,username.asc&limit=${LEADER_PAGE}&offset=${page * LEADER_PAGE}`,
+      `${url}/rest/v1/profiles?select=${PUBLIC_COLUMNS}&order=duel_rating.desc,solved_count.desc,username.asc&limit=${LEADER_PAGE}&offset=${page * LEADER_PAGE}`,
       { headers: { apikey: key, Prefer: "count=exact" } },
     );
     if (!response.ok) return null;
-    const rows = (await response.json()) as LeaderRow[];
+    const rows = (await response.json()) as PublicPerson[];
     if (!Array.isArray(rows)) return null;
+    rememberPeople(rows);
     // "0-49/125" — the part after the slash is the whole table.
     const total = Number((response.headers.get("content-range") || "").split("/")[1]);
     return { rows, total: Number.isFinite(total) ? total : page * LEADER_PAGE + rows.length };
@@ -883,12 +886,14 @@ export async function searchPeople(query: string, limit = 12): Promise<Person[] 
   try {
     const response = await fetch(
       `${url}/rest/v1/profiles?or=(username.ilike.*${safe}*,display_name.ilike.*${safe}*)` +
-        `&select=id,username,display_name,avatar_url,role,duel_rating,solved_count` +
+        `&select=${PUBLIC_COLUMNS}` +
         `&order=duel_rating.desc,username.asc&limit=${limit}`,
       { headers },
     );
     if (!response.ok) return null;
-    return (await response.json()) as Person[];
+    const rows = (await response.json()) as PublicPerson[];
+    if (Array.isArray(rows)) rememberPeople(rows);
+    return rows;
   } catch {
     return null;
   }
@@ -917,6 +922,21 @@ export type PublicPerson = {
 
 const PUBLIC_COLUMNS = "id,username,display_name,avatar_url,role,duel_rating,solved_count,created_at";
 
+/* Everybody the leaderboard, a search or a friends list has read, by handle. A click
+   on a row then draws the profile at once from that row and refreshes it in
+   the background, instead of a spinner over two round trips for a person the
+   page was just showing. */
+const knownPeople = new Map<string, PublicPerson>();
+export function rememberPeople(rows: PublicPerson[]) {
+  for (const row of rows) if (row?.username && row.created_at) {
+    const key = row.username.toLowerCase();
+    knownPeople.set(key, { ...knownPeople.get(key), ...row });
+  }
+}
+export function knownPerson(username: string): PublicPerson | null {
+  return knownPeople.get(username.trim().toLowerCase()) || null;
+}
+
 export async function fetchPersonByUsername(
   username: string,
 ): Promise<{ ok: true; person: PublicPerson } | { ok: false; error: "not-found" | "network" }> {
@@ -929,14 +949,22 @@ export async function fetchPersonByUsername(
   const token = readToken();
   const headers: Record<string, string> = { apikey: key };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const columns = (await hasExtendedProfile()) ? `${PUBLIC_COLUMNS},bio,country` : PUBLIC_COLUMNS;
   try {
     // Matched case-insensitively: 012 made handles unique without regard to
     // case, so /u/Ozodbek and /u/ozodbek are the same person.
-    const response = await fetch(`${url}/rest/v1/profiles?username=ilike.${handle}&select=${columns}`, { headers });
+    const ask = (columns: string) => fetch(`${url}/rest/v1/profiles?username=ilike.${handle}&select=${columns}`, { headers });
+    /* Asked with bio and country straight away rather than after a separate
+       probe for them: a database without 007 answers 400, and only then is
+       the plain row asked for. One round trip instead of two. */
+    let response = await ask(extendedColumns === false ? PUBLIC_COLUMNS : `${PUBLIC_COLUMNS},bio,country`);
+    if (response.status === 400 && extendedColumns !== true) {
+      extendedColumns = false;
+      response = await ask(PUBLIC_COLUMNS);
+    } else if (response.ok && extendedColumns === null) extendedColumns = true;
     if (!response.ok) return { ok: false, error: "network" };
     const list = (await response.json()) as PublicPerson[];
     if (!list.length) return { ok: false, error: "not-found" };
+    rememberPeople(list);
     return { ok: true, person: list[0] };
   } catch {
     return { ok: false, error: "network" };

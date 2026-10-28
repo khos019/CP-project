@@ -450,7 +450,7 @@ void pushUnit(lesson,{solved:true});removeScoped("algoyol-active-lesson");window
  useEffect(()=>{
   const conn=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
   const warm=()=>{
-   void import("./Contests");void import("./ProfilePage");
+   void import("./Contests");void import("./ProfilePage");void import("./PublicProfile");
    if(!conn?.saveData&&(!conn?.effectiveType||conn.effectiveType==="4g"))void import("./RoadmapExperience");
   };
   const id=window.setTimeout(()=>{if("requestIdleCallback" in window)window.requestIdleCallback(warm,{timeout:5000});else warm()},4000);
@@ -1413,6 +1413,8 @@ function Leaderboard({lang,me,signed,onOpenPerson}:{lang:Lang;me:Profile|null;si
  const [page,setPage]=useState(0),[total,setTotal]=useState(0);
  useEffect(()=>{let live=true;fetchLeaderboard(page).then(got=>{if(!live)return;if(!got){setState("error");return}setRows(got.rows);setTotal(got.total);setState("ready")});return()=>{live=false}},[page]);
  const pages=Math.max(1,Math.ceil(total/LEADER_PAGE));
+ // Every row here opens a profile, so its chunk is fetched while the list is read.
+ useEffect(()=>{void import("./PublicProfile").catch(()=>{})},[]);
  const turn=(to:number)=>{setPage(Math.min(pages-1,Math.max(0,to)));window.scrollTo({top:0})};
  // My own place is asked of the database, not read off the page on screen.
  const [myPlace,setMyPlace]=useState<number|null>(null);

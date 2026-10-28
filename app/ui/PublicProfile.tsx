@@ -8,7 +8,7 @@ import { RatingGraph } from "./RatingGraph";
 import { ActivityHeatmap } from "./ActivityHeatmap";
 import { nextRank, rankOf } from "./rating";
 import { shortDateTime } from "./dates";
-import { fetchLadderRank, fetchPersonByUsername, type PublicPerson, type Role } from "./session";
+import { fetchLadderRank, fetchPersonByUsername, knownPerson, type PublicPerson, type Role } from "./session";
 import {
   fetchContestRatingHistory, fetchFriendIds, fetchProfileSummary, fetchPublicDuelHistory, fetchPublicFriends, fetchSubmissions,
   removeFriend,
@@ -208,8 +208,10 @@ export function PublicProfile({
   overviewExtra?: ReactNode;
 }) {
   const t = T[lang];
-  const [fetched, setFetched] = useState<PublicPerson | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "not-found" | "error">(override ? "ready" : "loading");
+  /* A handle the leaderboard or a search just listed is drawn from that row
+     straight away; the read below then fills in the rest (bio, country). */
+  const [fetched, setFetched] = useState<PublicPerson | null>(() => (override ? null : knownPerson(username)));
+  const [state, setState] = useState<"loading" | "ready" | "not-found" | "error">(() => (override || fetched ? "ready" : "loading"));
   const person = override || fetched;
 
   const [summary, setSummary] = useState<ProfileSummary | "missing" | null>(null);
@@ -249,7 +251,8 @@ export function PublicProfile({
     fetchPersonByUsername(username).then((result) => {
       if (!live) return;
       if (result.ok) { setFetched(result.person); setState("ready"); }
-      else setState(result.error === "not-found" ? "not-found" : "error");
+      // A failed refresh keeps the row already on screen.
+      else setState((was) => (was === "ready" ? was : result.error === "not-found" ? "not-found" : "error"));
     });
     return () => { live = false; };
   }, [username, override]);
