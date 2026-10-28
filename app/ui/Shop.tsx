@@ -6,7 +6,7 @@ import { EmptyState } from "./kit";
 import { GiftArtwork, ART_CREDIT, ART_CREDIT_EN } from "./gift-art";
 import {
   COIN_RULES, DAY_DUELS_REQUIRED, DAY_SECONDS_REQUIRED, DAY_TOPICS_REQUIRED, FALLBACK_ITEMS, TOTAL_LADDER_COINS,
-  claimLocal, claimServer, coinsForStreak, fetchAllOrders, fetchBalance, fetchOrders, fetchShopItems, fetchStreak,
+  claimLocal, claimServer, coinsForStreak, ladderDay, fetchAllOrders, fetchBalance, fetchOrders, fetchShopItems, fetchStreak,
   localBalance, localStreak, nextMilestone, purchase, readActivity,
   type CoinServer, type Order, type ShopItem,
 } from "./coins";
@@ -109,6 +109,9 @@ export function Shop({ lang, signed, authLoading, role = "user", onOrders }: { l
   const sameDescription = items.length > 1 && items.every(i => i.descriptionUz === items[0].descriptionUz);
   const act = readActivity()[new Date().toISOString().slice(0, 10)] || { activeSeconds: 0, duels: 0, topics: 0 };
   const upcoming = nextMilestone(streak);
+  // The ladder repeats every LADDER_CYCLE days; draw the round this streak is on.
+  const round = ladderDay(streak);
+  const roundBase = streak - round;
 
   /* Zinapoya chizig'i uzluksiz: tugunlar orasidagi masofa ham to'ladi, shuning
      uchun "yarim yo'ldaman" degan holat ko'rinadi — beshta yoqilgan/o'chgan
@@ -116,11 +119,11 @@ export function Shop({ lang, signed, authLoading, role = "user", onOrders }: { l
   const railPct = (() => {
     const days = COIN_RULES.map(r => r.days);
     const last = days.length - 1;
-    if (last <= 0 || streak <= days[0]) return 0;
-    if (streak >= days[last]) return 100;
+    if (last <= 0 || round <= days[0]) return 0;
+    if (round >= days[last]) return 100;
     let i = 0;
-    while (i < days.length && streak >= days[i]) i++;
-    const seg = (streak - days[i - 1]) / (days[i] - days[i - 1]);
+    while (i < days.length && round >= days[i]) i++;
+    const seg = (round - days[i - 1]) / (days[i] - days[i - 1]);
     return ((i - 1 + seg) / last) * 100;
   })();
 
@@ -184,12 +187,12 @@ export function Shop({ lang, signed, authLoading, role = "user", onOrders }: { l
           <span className="ladder-rail" aria-hidden="true"><i style={{ width: `${railPct}%` }} /></span>
           <ol className="ladder">
             {COIN_RULES.map(rule => {
-              const reached = streak >= rule.days;
-              const next = !reached && upcoming?.days === rule.days;
+              const reached = round >= rule.days;
+              const next = !reached && upcoming?.days === roundBase + rule.days;
               return (
                 <li key={rule.days} className={`ladder-step ${reached ? "done" : ""} ${next ? "next" : ""}`}>
                   <span className="ladder-dot">{reached ? "✓" : `+${rule.coins}`}</span>
-                  <b>{rule.days} {t.day}</b>
+                  <b>{roundBase + rule.days} {t.day}</b>
                   <span className="ladder-gain">+{rule.coins} {t.coins}</span>
                 </li>
               );

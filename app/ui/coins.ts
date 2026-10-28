@@ -33,6 +33,9 @@ export const DAY_DUELS_REQUIRED = 1;
 // problem accepted. Reported once, at the transition — see saveUnit().
 export const DAY_TOPICS_REQUIRED = 1;
 export const TOTAL_LADDER_COINS = COIN_RULES.reduce((n, r) => n + r.coins, 0); // 15
+// The ladder starts over after its last rung (migration 089): day 13 pays like
+// day 3, day 20 like day 10, and so on, each once per run.
+export const LADDER_CYCLE = COIN_RULES[COIN_RULES.length - 1].days; // 10
 
 const ACT_KEY = "algoyol-activity";
 const CLAIM_KEY = "algoyol-coin-claims";
@@ -156,13 +159,33 @@ export function localStreak(all = readActivity()): number {
   return streak;
 }
 
-/** Coins the ladder has unlocked at this streak length. */
-export function coinsForStreak(streak: number): number {
-  return COIN_RULES.filter(r => r.days <= streak).reduce((n, r) => n + r.coins, 0);
+/** Where this streak stands on the current round of the ladder: 1..LADDER_CYCLE, 0 for none. */
+export function ladderDay(streak: number): number {
+  return streak <= 0 ? 0 : ((streak - 1) % LADDER_CYCLE) + 1;
 }
 
-export function nextMilestone(streak: number) {
-  return COIN_RULES.find(r => r.days > streak) || null;
+/** Coins the current round of the ladder has unlocked at this streak length. */
+export function coinsForStreak(streak: number): number {
+  const day = ladderDay(streak);
+  return COIN_RULES.filter(r => r.days <= day).reduce((n, r) => n + r.coins, 0);
+}
+
+/** The next rung, with `days` counted from the start of the run. */
+export function nextMilestone(streak: number): { days: number; coins: number } {
+  const day = ladderDay(streak);
+  const base = streak - day;
+  const rule = COIN_RULES.find(r => r.days > day);
+  return rule
+    ? { days: base + rule.days, coins: rule.coins }
+    : { days: base + LADDER_CYCLE + COIN_RULES[0].days, coins: COIN_RULES[0].coins };
+}
+
+/** Every rung this run has reached, as absolute days — 3, 5, ..., 10, 13, 15, ... */
+function reachedMilestones(streak: number): { days: number; coins: number }[] {
+  const out: { days: number; coins: number }[] = [];
+  for (let base = 0; base < streak; base += LADDER_CYCLE)
+    for (const r of COIN_RULES) if (base + r.days <= streak) out.push({ days: base + r.days, coins: r.coins });
+  return out;
 }
 
 function localClaims(): string[] {
@@ -187,7 +210,7 @@ export function localBalance(): number {
   const claimed = localClaims();
   const earned = claimed.reduce((n, key) => {
     const days = Number(key.split(":").pop());
-    return n + (COIN_RULES.find(r => r.days === days)?.coins || 0);
+    return n + (COIN_RULES.find(r => r.days === ladderDay(days))?.coins || 0);
   }, 0);
   let spent = 0;
   try { spent = JSON.parse(readScoped("algoyol-coin-spent") || "0") || 0; } catch {}
@@ -199,7 +222,7 @@ export function claimLocal(): number {
   const start = localStreakStart();
   if (!start) return 0;
   const claimed = localClaims();
-  const fresh = COIN_RULES.filter(r => r.days <= streak && !claimed.includes(`${start}:${r.days}`));
+  const fresh = reachedMilestones(streak).filter(r => !claimed.includes(`${start}:${r.days}`));
   if (!fresh.length) return 0;
   writeScoped(CLAIM_KEY, JSON.stringify([...claimed, ...fresh.map(r => `${start}:${r.days}`)]));
   return fresh.reduce((n, r) => n + r.coins, 0);
