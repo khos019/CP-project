@@ -52,3 +52,6 @@ supabase/.temp/
 # Judge0 self-host secrets and state
 deploy/judge0/judge0.conf
 deploy/judge0/data/
+
+# student logins with passwords (tools/student-accounts)
+exports/student-accounts-*.csv
