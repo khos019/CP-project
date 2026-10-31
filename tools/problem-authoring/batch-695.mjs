@@ -1,0 +1,322 @@
+/* Batch 695 — A695–A704 of the hundred added on 2026-10-31, at 900–1100:
+ * strings, foundations, geometry, greedy, sorting, a first backtracking
+ * enumeration and a stack exercise. Every task is a well-known exercise
+ * restated for AlgoYo'l in our own words, with our own samples.
+ */
+import { line } from "./gen-lib.mjs";
+
+const P = [];
+const tests = (r, k, one) => { const t = r.int(1, k); let s = t + "\n"; for (let i = 0; i < t; i++) s += one(r); return s; };
+
+/* ------------------------------------------------------------------- 900 */
+P.push({
+  id: "A695", judge: "str-keep-first-occurrences", topic: "strings", rating: 900,
+  tag: "Strings", timeLimitMs: 1000,
+  uz: "Faqat birinchi uchrashuvlar",
+  en: "Only the first occurrences",
+  statementUz: "Lotin harflari va raqamlardan iborat s satri berilgan. Undan har bir belgining faqat birinchi uchrashuvini qoldiring, keyingi barcha takrorlarini o‘chirib tashlang; qolgan belgilarning tartibi o‘zgarmaydi. Katta va kichik harflar har xil belgi hisoblanadi: masalan, «a» va «A» ikkalasi ham qoladi. Hosil bo‘lgan satrni chiqaring.",
+  statementEn: "You are given a string s of Latin letters and digits. Keep only the first occurrence of every character and delete all its later repetitions; the remaining characters keep their order. Uppercase and lowercase letters are different characters: for example, both \"a\" and \"A\" stay. Print the resulting string.",
+  inputUz: "Yagona qatorda s beriladi.",
+  inputEn: "The only line contains s.",
+  outputUz: "Hosil bo‘lgan satrni chiqaring.",
+  outputEn: "Print the resulting string.",
+  constraintList: ["1 ≤ |s| ≤ 2·10^5", "s consists of the letters a–z, A–Z and the digits 0–9"],
+  constraintListUz: ["1 ≤ |s| ≤ 2·10^5", "s faqat a–z, A–Z harflari va 0–9 raqamlaridan iborat"],
+  sampleInputs: ["programming\n", "aAaA1221\n"],
+  expect: ["progamin\n", "aA12\n"],
+  sampleNotesUz: ["«programming» so‘zida ikkinchi r, ikkinchi g va ikkinchi m o‘chadi. Ikkinchi misolda «a» va «A» har xil belgi."],
+  sampleNotesEn: ["In \"programming\" the second r, the second g and the second m go. In the second example \"a\" and \"A\" are different characters."],
+  testInputs: ["programming\n", "aAaA1221\n", "z\n", "bbbbbb\n", "abcABCabc\n", "9a8b7c9a8b7cZ\n"],
+  sol: `string s;cin>>s;bool seen[256]={false};string r;for(char c:s){unsigned char u=c;if(!seen[u]){seen[u]=true;r+=c;}}cout<<r<<"\\n";`,
+  wrongNote: "Keeping the last occurrence instead of the first reorders the survivors; folding case merges a and A.",
+  wrong: [
+    `string s;cin>>s;bool seen[256]={false};string r;for(int i=(int)s.size()-1;i>=0;--i){unsigned char u=s[i];if(!seen[u]){seen[u]=true;r+=s[i];}}reverse(r.begin(),r.end());cout<<r<<"\\n";`,
+    `string s;cin>>s;bool seen[256]={false};string r;for(char c:s){unsigned char u=tolower(c);if(!seen[u]){seen[u]=true;r+=c;}}cout<<r<<"\\n";`,
+  ],
+  gen: (r) => r.str(r.int(1, 10), "abAB12") + "\n",
+  brute: `string s;cin>>s;string r;for(size_t i=0;i<s.size();++i){bool before=false;for(size_t j=0;j<i;++j)if(s[j]==s[i])before=true;if(!before)r+=s[i];}cout<<r<<"\\n";`,
+  big: [
+    { seed: 1, note: "the longest string over the whole alphabet", code: `return text(r, 200000, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")` },
+  ],
+});
+
+/* ------------------------------------------------------------------ 1000 */
+P.push({
+  id: "A696", judge: "fnd-print-month-calendar", topic: "foundations", rating: 1000,
+  tag: "Formatting", timeLimitMs: 1000,
+  uz: "Oy taqvimini chiqarish",
+  en: "Printing a month's calendar",
+  statementUz: "Oyda d kun bor va uning birinchi kuni haftaning w-kuniga to‘g‘ri keladi (1 — dushanba, 7 — yakshanba). Oy taqvimini chiqaring. Har bir qator — bir hafta, dushanbadan yakshanbagacha 7 ta katak. Har bir katak 2 belgi kengligida: kun raqami o‘ngga tekislanadi, bo‘sh katak esa ikkita bo‘sh joy. Qo‘shni kataklar bitta bo‘sh joy bilan ajratiladi. Birinchi qator oyning birinchi kuni bor hafta, oxirgi qator oxirgi kuni bor hafta; qator oxiridagi bo‘sh joylarni chiqarish shart emas.",
+  statementEn: "A month has d days and its first day falls on weekday w (1 is Monday, 7 is Sunday). Print the month's calendar. Each line is one week of 7 cells, Monday to Sunday. Each cell is 2 characters wide: a day number is right-aligned, and an empty cell is two spaces. Neighbouring cells are separated by one space. The first line is the week holding the first day of the month, the last line is the week holding its last day; spaces at the end of a line need not be printed.",
+  inputUz: "Yagona qatorda d va w beriladi.",
+  inputEn: "The only line contains d and w.",
+  outputUz: "Taqvimni chiqaring.",
+  outputEn: "Print the calendar.",
+  constraintList: ["28 ≤ d ≤ 31", "1 ≤ w ≤ 7"],
+  constraintListUz: ["28 ≤ d ≤ 31", "1 ≤ w ≤ 7"],
+  sampleInputs: ["30 3\n", "28 1\n"],
+  expect: ["       1  2  3  4  5\n 6  7  8  9 10 11 12\n13 14 15 16 17 18 19\n20 21 22 23 24 25 26\n27 28 29 30\n", " 1  2  3  4  5  6  7\n 8  9 10 11 12 13 14\n15 16 17 18 19 20 21\n22 23 24 25 26 27 28\n"],
+  sampleNotesUz: ["Birinchi misolda oy chorshanbadan boshlanadi, shuning uchun dushanba va seshanba kataklari bo‘sh. Ikkinchida 28 kunlik oy dushanbadan boshlanib, roppa-rosa to‘rt haftani egallaydi."],
+  sampleNotesEn: ["In the first example the month starts on a Wednesday, so the Monday and Tuesday cells are empty. In the second a 28-day month starting on a Monday fills exactly four weeks."],
+  testInputs: ["30 3\n", "28 1\n", "31 7\n", "31 6\n", "29 2\n", "28 7\n", "30 1\n", "31 5\n"],
+  sol: `int d,w;cin>>d>>w;int cell=w-1;string row;for(int i=0;i<w-1;++i){row+=(i?" ":"");row+="  ";}for(int day=1;day<=d;++day){string c=(day<10?" ":"")+to_string(day);if(cell%7==0){row=c;}else{row+=" "+c;}cell++;if(cell%7==0){cout<<row<<"\\n";row.clear();}}if(!row.empty()){while(!row.empty()&&row.back()==' ')row.pop_back();cout<<row<<"\\n";}`,
+  wrongNote: "Reading w as counted from 0 shifts every day one column right; printing numbers without padding breaks the columns.",
+  wrong: [
+    `int d,w;cin>>d>>w;w++;if(w>7)w=1;int cell=w-1;string row;for(int i=0;i<w-1;++i){row+=(i?" ":"");row+="  ";}for(int day=1;day<=d;++day){string c=(day<10?" ":"")+to_string(day);if(cell%7==0){row=c;}else{row+=" "+c;}cell++;if(cell%7==0){cout<<row<<"\\n";row.clear();}}if(!row.empty())cout<<row<<"\\n";`,
+    `int d,w;cin>>d>>w;int cell=w-1;string row;for(int i=0;i<w-1;++i){row+=(i?" ":"");row+=" ";}for(int day=1;day<=d;++day){string c=to_string(day);if(cell%7==0){row=c;}else{row+=" "+c;}cell++;if(cell%7==0){cout<<row<<"\\n";row.clear();}}if(!row.empty())cout<<row<<"\\n";`,
+  ],
+  gen: (r) => r.int(28, 31) + " " + r.int(1, 7) + "\n",
+  brute: `int d,w;cin>>d>>w;int weeks=(w-1+d+6)/7;vector<vector<int>>g(weeks,vector<int>(7,0));for(int day=1;day<=d;++day){int pos=w-1+day-1;g[pos/7][pos%7]=day;}for(int i=0;i<weeks;++i){string s;for(int j=0;j<7;++j){if(j)s+=' ';if(g[i][j]==0)s+="  ";else{char b[4];snprintf(b,4,"%2d",g[i][j]);s+=b;}}while(!s.empty()&&s.back()==' ')s.pop_back();cout<<s<<"\\n";}`,
+});
+
+P.push({
+  id: "A697", judge: "str-most-common-bigram", topic: "strings", rating: 1000,
+  tag: "Counting", timeLimitMs: 1000,
+  uz: "Eng ko‘p uchraydigan juftlik",
+  en: "The most common pair of letters",
+  statementUz: "Kichik lotin harflaridan iborat s satri berilgan. Ikki harfli satr t s ning qism-satri sifatida necha marta uchrasa, shuncha marta sanaladi; uchrashuvlar ustma-ust tushishi mumkin: masalan, «aaa» satrida «aa» ikki marta uchraydi. s da eng ko‘p uchraydigan ikki harfli qism-satrni va uning uchrashuvlar sonini toping. Bunday qism-satrlar bir nechta bo‘lsa, alifbo tartibida eng kichigini tanlang.",
+  statementEn: "You are given a string s of lowercase Latin letters. A two-letter string t is counted as many times as it occurs in s as a substring; occurrences may overlap: for example, \"aa\" occurs twice in \"aaa\". Find the two-letter substring that occurs in s most often, and the number of its occurrences. If several substrings are tied, choose the alphabetically smallest of them.",
+  inputUz: "Yagona qatorda s beriladi.",
+  inputEn: "The only line contains s.",
+  outputUz: "Ikki harfli qism-satrni va uchrashuvlar sonini bo‘sh joy bilan ajratib chiqaring.",
+  outputEn: "Print the two-letter substring and the number of its occurrences, separated by a space.",
+  constraintList: ["2 ≤ |s| ≤ 2·10^5", "s consists of lowercase Latin letters"],
+  constraintListUz: ["2 ≤ |s| ≤ 2·10^5", "s faqat kichik lotin harflaridan iborat"],
+  sampleInputs: ["abracadabra\n", "zzzaa\n"],
+  expect: ["ab 2\n", "zz 2\n"],
+  sampleNotesUz: ["«abracadabra» da «ab», «br» va «ra» ikki martadan uchraydi — alifbo bo‘yicha eng kichigi «ab». «zzzaa» da «zz» ikki marta (ustma-ust), «aa» va «za» bir martadan."],
+  sampleNotesEn: ["In \"abracadabra\" the pairs \"ab\", \"br\" and \"ra\" occur twice each — the alphabetically smallest is \"ab\". In \"zzzaa\" \"zz\" occurs twice (overlapping), \"aa\" and \"za\" once each."],
+  testInputs: ["abracadabra\n", "zzzaa\n", "ab\n", "aaabbab\n", "zzaa\n", "qwertyqwerty\n"],
+  sol: `string s;cin>>s;static int c[26][26];for(size_t i=0;i+1<s.size();++i)c[s[i]-'a'][s[i+1]-'a']++;int bi=0,bj=0;for(int i=0;i<26;++i)for(int j=0;j<26;++j)if(c[i][j]>c[bi][bj])bi=i,bj=j;cout<<char('a'+bi)<<char('a'+bj)<<" "<<c[bi][bj]<<"\\n";`,
+  wrongNote: "Counting occurrences without overlaps undercounts runs like aaa; breaking ties by first appearance ignores the alphabetical rule.",
+  wrong: [
+    `string s;cin>>s;string best;int bc=-1;for(char a='a';a<='z';++a)for(char b='a';b<='z';++b){string t{a,b};int k=0;size_t p=s.find(t);while(p!=string::npos){k++;p=s.find(t,p+2);}if(k>bc){bc=k;best=t;}}cout<<best<<" "<<bc<<"\\n";`,
+    `string s;cin>>s;map<string,int>c;vector<string>order;for(size_t i=0;i+1<s.size();++i){string t=s.substr(i,2);if(!c.count(t))order.push_back(t);c[t]++;}string best=order[0];for(auto&t:order)if(c[t]>c[best])best=t;cout<<best<<" "<<c[best]<<"\\n";`,
+  ],
+  gen: (r) => r.str(r.int(2, 10), "abc") + "\n",
+  brute: `string s;cin>>s;string best;int bc=-1;for(char a='a';a<='z';++a)for(char b='a';b<='z';++b){int k=0;for(size_t i=0;i+1<s.size();++i)if(s[i]==a&&s[i+1]==b)k++;if(k>bc){bc=k;best=string{a,b};}}cout<<best<<" "<<bc<<"\\n";`,
+  big: [
+    { seed: 1, note: "the longest string over a small alphabet", code: `return text(r, 200000, "abcde")` },
+  ],
+});
+
+P.push({
+  id: "A698", judge: "geo-point-side-of-line", topic: "geometry", rating: 1000,
+  tag: "Cross product", timeLimitMs: 1000,
+  uz: "Nuqta chiziqning qaysi tomonida",
+  en: "Which side of the line",
+  statementUz: "Tekislikda P1 va P2 ikki turli nuqta hamda P3 nuqta berilgan. P1 dan P2 tomon yo‘nalgan to‘g‘ri chiziqni tasavvur qiling: P1 da turib P2 ga qaragan odam uchun chiziqning chap va o‘ng tomoni bor. P3 nuqta chiziqning chap tomonidami, o‘ng tomonidami yoki aynan chiziq ustidami? Chiziq P1 va P2 dan tashqariga ham cheksiz davom etadi.",
+  statementEn: "On the plane you are given two different points P1 and P2 and a point P3. Picture the straight line directed from P1 towards P2: for someone standing at P1 and facing P2 the line has a left side and a right side. Is P3 on the left side of the line, on the right side, or exactly on the line? The line extends infinitely beyond P1 and P2.",
+  inputUz: "Birinchi qatorda so‘rovlar soni t beriladi. Keyingi t ta qatorning har birida x1, y1, x2, y2, x3, y3 keladi.",
+  inputEn: "The first line contains the number of queries t. Each of the next t lines contains x1, y1, x2, y2, x3, y3.",
+  outputUz: "Har bir so‘rov uchun alohida qatorda LEFT, RIGHT yoki TOUCH chiqaring.",
+  outputEn: "For each query print LEFT, RIGHT or TOUCH on its own line.",
+  constraintList: ["1 ≤ t ≤ 10^5", "−10^9 ≤ x_i, y_i ≤ 10^9", "P1 ≠ P2"],
+  constraintListUz: ["1 ≤ t ≤ 10^5", "−10^9 ≤ x_i, y_i ≤ 10^9", "P1 ≠ P2"],
+  sampleInputs: ["3\n1 1 5 3 2 3\n1 1 5 3 4 1\n1 1 5 3 3 2\n"],
+  expect: ["LEFT\nRIGHT\nTOUCH\n"],
+  sampleNotesUz: ["(1, 1) dan (5, 3) ga qaraganda (2, 3) chap tomonda, (4, 1) o‘ng tomonda, (3, 2) esa aynan chiziq ustida yotadi."],
+  sampleNotesEn: ["Looking from (1, 1) towards (5, 3), the point (2, 3) is on the left, (4, 1) is on the right, and (3, 2) lies exactly on the line."],
+  testInputs: ["3\n1 1 5 3 2 3\n1 1 5 3 4 1\n1 1 5 3 3 2\n", "3\n0 0 1 0 100 0\n0 0 1 0 -5 0\n0 0 0 1 -1 7\n", "2\n-1000000000 -1000000000 1000000000 1000000000 -1000000000 1000000000\n-1000000000 -1000000000 1000000000 1000000000 1000000000 -1000000000\n", "2\n1000000000 -1000000000 -1000000000 1000000000 999999999 -999999999\n5 5 5 6 6 1000000000\n"],
+  sol: `int t;cin>>t;while(t--){long long x1,y1,x2,y2,x3,y3;cin>>x1>>y1>>x2>>y2>>x3>>y3;long long c=(x2-x1)*(y3-y1)-(y2-y1)*(x3-x1);cout<<(c>0?"LEFT":c<0?"RIGHT":"TOUCH")<<"\\n";}`,
+  wrongNote: "Swapping the factors of the cross product swaps left and right; computing it in int overflows on large coordinates.",
+  wrong: [
+    `int t;cin>>t;while(t--){long long x1,y1,x2,y2,x3,y3;cin>>x1>>y1>>x2>>y2>>x3>>y3;long long c=(x3-x1)*(y2-y1)-(y3-y1)*(x2-x1);cout<<(c>0?"LEFT":c<0?"RIGHT":"TOUCH")<<"\\n";}`,
+    `int t;cin>>t;while(t--){int x1,y1,x2,y2,x3,y3;cin>>x1>>y1>>x2>>y2>>x3>>y3;int c=(x2-x1)*(y3-y1)-(y2-y1)*(x3-x1);cout<<(c>0?"LEFT":c<0?"RIGHT":"TOUCH")<<"\\n";}`,
+  ],
+  gen: (r) => tests(r, 5, (r) => { let a, b, c, d; do { a = r.int(-3, 3); b = r.int(-3, 3); c = r.int(-3, 3); d = r.int(-3, 3); } while (a === c && b === d); return line([a, b, c, d, r.int(-4, 4), r.int(-4, 4)]) + "\n"; }),
+  brute: `int t;cin>>t;while(t--){long double x1,y1,x2,y2,x3,y3;cin>>x1>>y1>>x2>>y2>>x3>>y3;long double ang=atan2l(y2-y1,x2-x1);long double rx=(x3-x1)*cosl(-ang)-(y3-y1)*sinl(-ang),ry=(x3-x1)*sinl(-ang)+(y3-y1)*cosl(-ang);cout<<(ry>1e-9?"LEFT":ry<-1e-9?"RIGHT":"TOUCH")<<"\\n";(void)rx;}`,
+  big: [
+    { seed: 1, note: "sixty thousand queries with coordinates up to 10^9", code: `q = [line(r.ints(6, -10**9, 10**9)) for _ in range(60000)]\nreturn "60000\\n" + "\\n".join(q)` },
+  ],
+});
+
+P.push({
+  id: "A699", judge: "greedy-take-more-than-half", topic: "greedy", rating: 1000,
+  tag: "Greedy", timeLimitMs: 1000,
+  uz: "Yarmidan ko‘prog‘ini olish",
+  en: "Taking more than half",
+  statementUz: "Stol ustida n ta tanga bor, i-tanganing qiymati a_i. Siz ulardan bir nechtasini olasiz, qolganlari ukangizga qoladi. Sizning tangalaringiz qiymatlari yig‘indisi ukangiznikidan qat'iy katta bo‘lishi kerak. Buning uchun eng kamida nechta tanga olish kerak?",
+  statementEn: "There are n coins on the table, and coin i is worth a_i. You take some of them and the rest go to your younger brother. The total value of your coins must be strictly greater than the total value of his. What is the smallest number of coins you have to take?",
+  inputUz: "Birinchi qatorda n, ikkinchi qatorda a_1, …, a_n beriladi.",
+  inputEn: "The first line contains n, the second a_1, …, a_n.",
+  outputUz: "Yagona sonni — eng kam tangalar sonini chiqaring.",
+  outputEn: "Print a single number — the smallest number of coins.",
+  constraintList: ["1 ≤ n ≤ 2·10^5", "1 ≤ a_i ≤ 10^9"],
+  constraintListUz: ["1 ≤ n ≤ 2·10^5", "1 ≤ a_i ≤ 10^9"],
+  sampleInputs: ["5\n2 1 2 1 4\n", "2\n3 3\n"],
+  expect: ["2\n", "2\n"],
+  sampleNotesUz: ["Birinchi misolda 4 va 2 ni olsangiz, 6 > 4. Bitta tanga yetmaydi: 4 qolgan 6 dan kichik. Ikkinchida bitta tanga bilan 3 > 3 bo‘lmaydi, ikkalasini ham olish kerak."],
+  sampleNotesEn: ["In the first example taking 4 and 2 gives 6 > 4. One coin is not enough: 4 is less than the remaining 6. In the second one coin gives 3, which is not greater than 3, so both are needed."],
+  testInputs: ["5\n2 1 2 1 4\n", "2\n3 3\n", "1\n7\n", "4\n1 1 1 10\n", "6\n1000000000 1000000000 1000000000 1000000000 1000000000 1000000000\n", "4\n5 1 1 3\n"],
+  sol: `int n;cin>>n;vector<long long>a(n);long long tot=0;for(auto&x:a){cin>>x;tot+=x;}sort(a.rbegin(),a.rend());long long s=0;int k=0;while(s*2<=tot){s+=a[k++];}cout<<k<<"\\n";`,
+  wrongNote: "Stopping at an equal split breaks the strict rule; summing in int overflows on two hundred thousand large coins.",
+  wrong: [
+    `int n;cin>>n;vector<long long>a(n);long long tot=0;for(auto&x:a){cin>>x;tot+=x;}sort(a.rbegin(),a.rend());long long s=0;int k=0;while(s*2<tot){s+=a[k++];}cout<<k<<"\\n";`,
+    `int n;cin>>n;vector<int>a(n);int tot=0;for(auto&x:a){cin>>x;tot+=x;}sort(a.rbegin(),a.rend());int s=0;int k=0;while(k<n&&s*2<=tot){s+=a[k++];}cout<<k<<"\\n";`,
+  ],
+  gen: (r) => { const n = r.int(1, 7); return n + "\n" + line(r.ints(n, 1, 6)) + "\n"; },
+  brute: `int n;cin>>n;vector<long long>a(n);long long tot=0;for(auto&x:a){cin>>x;tot+=x;}int best=n;for(int m=0;m<(1<<n);++m){long long s=0;for(int i=0;i<n;++i)if(m>>i&1)s+=a[i];if(s*2>tot)best=min(best,__builtin_popcount(m));}cout<<best<<"\\n";`,
+  big: [
+    { seed: 1, note: "two hundred thousand nearly equal coins", code: `n = 200000\nreturn "%d\\n" % n + line(r.ints(n, 10**9 - 10, 10**9))` },
+  ],
+});
+
+P.push({
+  id: "A700", judge: "sort-puzzles-min-spread", topic: "sorting", rating: 1000,
+  tag: "Sorting", timeLimitMs: 1000,
+  uz: "Eng yaqin o‘lchamdagi sovg‘alar",
+  en: "Gifts of the closest sizes",
+  statementUz: "O‘qituvchi n ta o‘quvchiga bittadan boshqotirma sovg‘a qilmoqchi. Do‘konda m ta boshqotirma bor, i-sining bo‘laklari soni f_i. O‘quvchilar xafa bo‘lmasligi uchun tanlangan n ta boshqotirmadagi eng ko‘p va eng kam bo‘laklar soni orasidagi farq iloji boricha kichik bo‘lishi kerak. Shu farqning eng kichik qiymatini toping.",
+  statementEn: "A teacher wants to give one jigsaw puzzle to each of n students. The shop has m puzzles, and puzzle i has f_i pieces. So that nobody feels left out, the difference between the largest and the smallest number of pieces among the n chosen puzzles must be as small as possible. Find the smallest possible value of that difference.",
+  inputUz: "Birinchi qatorda n va m, ikkinchi qatorda f_1, …, f_m beriladi.",
+  inputEn: "The first line contains n and m, the second f_1, …, f_m.",
+  outputUz: "Yagona sonni — eng kichik farqni chiqaring.",
+  outputEn: "Print a single number — the smallest difference.",
+  constraintList: ["1 ≤ n ≤ m ≤ 2·10^5", "1 ≤ f_i ≤ 10^9"],
+  constraintListUz: ["1 ≤ n ≤ m ≤ 2·10^5", "1 ≤ f_i ≤ 10^9"],
+  sampleInputs: ["4 6\n10 12 10 7 5 22\n"],
+  expect: ["5\n"],
+  sampleNotesUz: ["10, 12, 10 va 7 ni tanlasak, farq 12 − 7 = 5. Undan kichik farq bilan to‘rtta boshqotirma tanlab bo‘lmaydi."],
+  sampleNotesEn: ["Choosing 10, 12, 10 and 7 gives a difference of 12 − 7 = 5. No four puzzles have a smaller difference."],
+  testInputs: ["4 6\n10 12 10 7 5 22\n", "1 3\n5 9 1\n", "3 3\n1 1000000000 500\n", "2 5\n1 10 3 20 4\n", "3 7\n100 1 2 99 3 98 50\n"],
+  sol: `int n,m;cin>>n>>m;vector<long long>f(m);for(auto&x:f)cin>>x;sort(f.begin(),f.end());long long best=LLONG_MAX;for(int i=0;i+n-1<m;++i)best=min(best,f[i+n-1]-f[i]);cout<<best<<"\\n";`,
+  wrongNote: "Taking the n smallest puzzles ignores a tighter group higher up; a window of n + 1 puzzles measures the wrong group.",
+  wrong: [
+    `int n,m;cin>>n>>m;vector<long long>f(m);for(auto&x:f)cin>>x;sort(f.begin(),f.end());cout<<f[n-1]-f[0]<<"\\n";`,
+    `int n,m;cin>>n>>m;vector<long long>f(m);for(auto&x:f)cin>>x;sort(f.begin(),f.end());long long best=LLONG_MAX;for(int i=0;i+n<m;++i)best=min(best,f[i+n]-f[i]);if(best==LLONG_MAX)best=f[m-1]-f[0];cout<<best<<"\\n";`,
+  ],
+  gen: (r) => { const m = r.int(1, 7), n = r.int(1, m); return n + " " + m + "\n" + line(r.ints(m, 1, 20)) + "\n"; },
+  brute: `int n,m;cin>>n>>m;vector<long long>f(m);for(auto&x:f)cin>>x;long long best=LLONG_MAX;for(int mask=0;mask<(1<<m);++mask){if(__builtin_popcount(mask)!=n)continue;long long lo=LLONG_MAX,hi=LLONG_MIN;for(int i=0;i<m;++i)if(mask>>i&1){lo=min(lo,f[i]);hi=max(hi,f[i]);}best=min(best,hi-lo);}cout<<best<<"\\n";`,
+  big: [
+    { seed: 1, note: "many puzzles, a large group to choose", code: `m = 200000\nreturn "%d %d\\n" % (70000, m) + line(r.ints(m, 1, 10**9))` },
+  ],
+});
+
+P.push({
+  id: "A701", judge: "bt-lucky-numbers-up-to-n", topic: "backtracking", rating: 1000,
+  tag: "Generating numbers", timeLimitMs: 1000,
+  uz: "Omadli sonlarni sanash",
+  en: "Counting lucky numbers",
+  statementUz: "O‘nlik yozuvi faqat 4 va 7 raqamlaridan iborat bo‘lgan musbat butun son omadli deyiladi: masalan, 4, 77 va 474 omadli, 5 va 147 esa yo‘q. Har bir so‘rovda n soni beriladi. 1 dan n gacha (n ham kiradi) nechta omadli son bor? n juda katta bo‘lishi mumkin, lekin omadli sonlar unchalik ko‘p emas — ularning barchasini qurib chiqish mumkin.",
+  statementEn: "A positive integer is lucky if its decimal notation uses only the digits 4 and 7: for example, 4, 77 and 474 are lucky, while 5 and 147 are not. Each query gives a number n. How many lucky numbers are there from 1 to n inclusive? n can be very large, but there are not many lucky numbers — few enough to build every one of them.",
+  inputUz: "Birinchi qatorda so‘rovlar soni t beriladi. Keyingi t ta qatorning har birida n keladi.",
+  inputEn: "The first line contains the number of queries t. Each of the next t lines contains n.",
+  outputUz: "Har bir so‘rov uchun alohida qatorda javobni chiqaring.",
+  outputEn: "For each query print the answer on its own line.",
+  constraintList: ["1 ≤ t ≤ 100", "1 ≤ n ≤ 10^18"],
+  constraintListUz: ["1 ≤ t ≤ 100", "1 ≤ n ≤ 10^18"],
+  sampleInputs: ["4\n3\n10\n50\n100\n"],
+  expect: ["0\n2\n4\n6\n"],
+  sampleNotesUz: ["10 gacha 4 va 7 bor. 50 gacha ularga 44 va 47 qo‘shiladi. 100 gacha yana 74 va 77."],
+  sampleNotesEn: ["Up to 10 there are 4 and 7. Up to 50 add 44 and 47. Up to 100 add 74 and 77 as well."],
+  testInputs: ["4\n3\n10\n50\n100\n", "3\n1\n4\n7\n", "3\n1000000000000000000\n777777777777777777\n474747474747474747\n", "4\n46\n48\n743\n7777\n", "2\n500\n999999\n"],
+  sol: `vector<long long>all{4,7};for(size_t i=0;i<all.size();++i)if(all[i]<100000000000000000LL){long long v=all[i];all.push_back(v*10+4);all.push_back(v*10+7);}sort(all.begin(),all.end());int t;cin>>t;while(t--){long long n;cin>>n;cout<<(upper_bound(all.begin(),all.end(),n)-all.begin())<<"\\n";}`,
+  slow: [`int t;cin>>t;while(t--){unsigned long long n;cin>>n;long long cnt=0;vector<unsigned long long>st;st.push_back(4);st.push_back(7);while(!st.empty()){unsigned long long v=st.back();st.pop_back();if(v>n)continue;cnt++;if(v<=n/10){st.push_back(v*10+4);st.push_back(v*10+7);}}cout<<cnt<<"\\n";}`],
+  wrongNote: "Counting every lucky number with at most as many digits as n overcounts whenever n itself is not 77…7.",
+  wrong: [
+    `int t;cin>>t;while(t--){string s;cin>>s;long long cnt=0;for(size_t L=1;L<=s.size();++L)cnt+=1LL<<L;cout<<cnt<<"\\n";}`,
+    `int t;cin>>t;while(t--){unsigned long long n;cin>>n;long long cnt=0;vector<unsigned long long>st;st.push_back(4);st.push_back(7);while(!st.empty()){unsigned long long v=st.back();st.pop_back();if(v>=n)continue;cnt++;if(v<=n/10){st.push_back(v*10+4);st.push_back(v*10+7);}}cout<<cnt<<"\\n";}`,
+  ],
+  gen: (r) => tests(r, 4, (r) => r.int(1, r.int(0, 1) ? 100 : 20000) + "\n"),
+  brute: `int t;cin>>t;while(t--){long long n;cin>>n;long long cnt=0;for(long long v=1;v<=n;++v){long long c=v;bool ok=true;while(c){int d=c%10;if(d!=4&&d!=7)ok=false;c/=10;}if(ok)cnt++;}cout<<cnt<<"\\n";}`,
+  big: [
+    { seed: 1, note: "a hundred queries near 10^18", code: `q = [str(10**18 - r.int(0, 10**17)) for _ in range(100)]\nreturn "100\\n" + "\\n".join(q)` },
+  ],
+});
+
+P.push({
+  id: "A702", judge: "greedy-largest-multiple-of-30", topic: "greedy", rating: 1000,
+  tag: "Divisibility", timeLimitMs: 1000,
+  uz: "30 ga karrali eng katta son",
+  en: "The largest multiple of 30",
+  statementUz: "n soni berilgan; u juda uzun — 10^5 tagacha raqamdan iborat bo‘lishi mumkin. Uning barcha raqamlarini (har birini aynan bir marta) qayta tartiblab, 30 ga bo‘linadigan eng katta sonni hosil qiling. Bunday son bo‘lmasa, −1 chiqaring. Barcha raqamlardan foydalanish shart, ya'ni javobda raqamlar soni n dagi bilan bir xil bo‘ladi.",
+  statementEn: "You are given a number n; it can be very long — up to 10^5 digits. Rearrange all its digits (each exactly once) to form the largest number divisible by 30. If no such number exists, print −1. All the digits must be used, so the answer has exactly as many digits as n.",
+  inputUz: "Yagona qatorda n beriladi.",
+  inputEn: "The only line contains n.",
+  outputUz: "Eng katta sonni yoki −1 ni chiqaring.",
+  outputEn: "Print the largest number, or −1.",
+  constraintList: ["n has 1 to 10^5 digits", "n has no leading zeros (n = 0 is written as 0)"],
+  constraintListUz: ["n 1 dan 10^5 tagacha raqamdan iborat", "n da bosh nollar yo‘q (n = 0 bo‘lsa, 0 deb yoziladi)"],
+  sampleInputs: ["102\n", "2930\n", "11\n"],
+  expect: ["210\n", "-1\n", "-1\n"],
+  sampleNotesUz: ["1 + 0 + 2 = 3 — raqamlar yig‘indisi 3 ga bo‘linadi, 0 ni oxirga qo‘yamiz: 210. 2930 da yig‘indi 14, u 3 ga bo‘linmaydi, raqamlarni qanday tartiblamang, bo‘linmaydi. 11 da nol yo‘q."],
+  sampleNotesEn: ["1 + 0 + 2 = 3, so the digit sum is divisible by 3; put the 0 last: 210. In 2930 the digit sum is 14, not divisible by 3, whatever the order. 11 has no zero."],
+  testInputs: ["102\n", "2930\n", "11\n", "0\n", "300\n", "9876543210\n", "1110\n", "33\n"],
+  sol: `string s;cin>>s;int sum=0;bool z=false;for(char c:s){sum+=c-'0';if(c=='0')z=true;}if(!z||sum%3){cout<<-1<<"\\n";}else{sort(s.rbegin(),s.rend());cout<<s<<"\\n";}`,
+  wrongNote: "Checking only for a zero forgets that 30 also needs the digit sum divisible by 3; checking only the digit sum forgets the zero.",
+  wrong: [
+    `string s;cin>>s;bool z=false;for(char c:s)if(c=='0')z=true;if(!z){cout<<-1<<"\\n";}else{sort(s.rbegin(),s.rend());cout<<s<<"\\n";}`,
+    `string s;cin>>s;int sum=0;for(char c:s)sum+=c-'0';if(sum%3){cout<<-1<<"\\n";}else{sort(s.rbegin(),s.rend());cout<<s<<"\\n";}`,
+  ],
+  gen: (r) => { const n = r.int(1, 6); let s = String(r.int(1, 9)) + r.str(n - 1, "0123456789"); if (r.int(0, 5) === 0) s = "0"; return s + "\n"; },
+  brute: `string s;cin>>s;sort(s.begin(),s.end());string best="";do{if(s.size()>1&&s[0]=='0')continue;long long r=0;for(char c:s)r=(r*10+(c-'0'))%30;if(r==0&&s>best)best=s;}while(next_permutation(s.begin(),s.end()));if(best.empty()){bool allz=true;for(char c:s)if(c!='0')allz=false;if(allz)best=s;}cout<<(best.empty()?string("-1"):best)<<"\\n";`,
+  big: [
+    { seed: 1, note: "a hundred thousand digits that do form a multiple of 30", code: `d = [r.int(0, 9) for _ in range(99999)]\nd.append(0)\nwhile sum(d) % 3:\n    d[r.int(0, 98)] = r.int(1, 9)\nd.sort(reverse=True)\nd = r.shuffle(d[:-1]) + [d[-1]]\nif d[0] == 0:\n    d[0] = 9\nreturn "".join(map(str, d))` },
+  ],
+});
+
+/* ------------------------------------------------------------------ 1100 */
+P.push({
+  id: "A703", judge: "fnd-cube-pyramid-height", topic: "foundations", rating: 1100,
+  tag: "Binary search", timeLimitMs: 1000,
+  uz: "Kublar piramidasi",
+  en: "A pyramid of cubes",
+  statementUz: "Bolada n ta bir xil kub bor va u piramida qurmoqchi. Piramidaning eng yuqori qavati 1 ta kubdan, ikkinchi qavati 1 + 2 = 3 ta kubdan, uchinchisi 1 + 2 + 3 = 6 ta kubdan iborat — umuman, yuqoridan i-qavatda 1 + 2 + … + i ta kub bo‘lishi kerak. Har bir so‘rovda n beriladi: n ta kubdan qurish mumkin bo‘lgan piramidaning eng katta balandligini (qavatlar sonini) toping. Hamma kublardan foydalanish shart emas.",
+  statementEn: "A child has n identical cubes and wants to build a pyramid. The top level of the pyramid has 1 cube, the second level 1 + 2 = 3 cubes, the third 1 + 2 + 3 = 6 cubes — in general, level i from the top needs 1 + 2 + … + i cubes. Each query gives n: find the greatest height (number of levels) of a pyramid that can be built from n cubes. Not every cube has to be used.",
+  inputUz: "Birinchi qatorda so‘rovlar soni t beriladi. Keyingi t ta qatorning har birida n keladi.",
+  inputEn: "The first line contains the number of queries t. Each of the next t lines contains n.",
+  outputUz: "Har bir so‘rov uchun alohida qatorda balandlikni chiqaring.",
+  outputEn: "For each query print the height on its own line.",
+  constraintList: ["1 ≤ t ≤ 10^4", "1 ≤ n ≤ 10^18"],
+  constraintListUz: ["1 ≤ t ≤ 10^4", "1 ≤ n ≤ 10^18"],
+  sampleInputs: ["4\n1\n25\n10\n9\n"],
+  expect: ["1\n4\n3\n2\n"],
+  sampleNotesUz: ["To‘rt qavatga 1 + 3 + 6 + 10 = 20 kub kerak, 25 tasi yetadi, beshinchisiga esa yana 15 kerak. Uch qavat uchun roppa-rosa 10 kub kerak, 9 tasi yetmaydi."],
+  sampleNotesEn: ["Four levels take 1 + 3 + 6 + 10 = 20 cubes, so 25 is enough, while a fifth level needs 15 more. Three levels need exactly 10 cubes, so 9 falls short."],
+  testInputs: ["4\n1\n25\n10\n9\n", "3\n1000000000000000000\n999999999999999999\n2\n", "4\n4\n19\n20\n21\n", "2\n1333333333333\n35\n"],
+  sol: `int t;cin>>t;while(t--){long long n;cin>>n;long long lo=0,hi=2000000;while(lo<hi){long long m=(lo+hi+1)/2;if(m*(m+1)*(m+2)/6<=n)lo=m;else hi=m-1;}cout<<lo<<"\\n";}`,
+  wrongNote: "A level of i cubes rather than 1 + … + i builds a much taller staircase; looking for the first height that reaches n answers one level too high when n falls between.",
+  wrong: [
+    `int t;cin>>t;while(t--){long long n;cin>>n;long long lo=0,hi=2000000000;while(lo<hi){long long m=(lo+hi+1)/2;if(m*(m+1)/2<=n)lo=m;else hi=m-1;}cout<<lo<<"\\n";}`,
+    `int t;cin>>t;while(t--){long long n;cin>>n;long long lo=1,hi=2000000;while(lo<hi){long long m=(lo+hi)/2;if(m*(m+1)*(m+2)/6>=n)hi=m;else lo=m+1;}cout<<lo<<"\\n";}`,
+  ],
+  gen: (r) => tests(r, 5, (r) => r.int(1, 200) + "\n"),
+  brute: `int t;cin>>t;while(t--){long long n;cin>>n;long long h=0,used=0;while(true){long long need=(h+1)*(h+2)/2;if(used+need>n)break;used+=need;h++;}cout<<h<<"\\n";}`,
+  slow: [`int t;cin>>t;while(t--){long long n;cin>>n;long long h=0,used=0;while(true){long long need=(h+1)*(h+2)/2;if(used+need>n)break;used+=need;h++;}cout<<h<<"\\n";}`],
+  big: [
+    { seed: 1, note: "ten thousand queries near 10^18: building level by level is too slow", code: `q = [str(10**18 - r.int(0, 10**15)) for _ in range(10000)]\nreturn "10000\\n" + "\\n".join(q)` },
+  ],
+});
+
+P.push({
+  id: "A704", judge: "ds-browser-back-forward", topic: "data-structures", rating: 1100,
+  tag: "Stacks", timeLimitMs: 1000,
+  uz: "Brauzer tarixi",
+  en: "A browser's history",
+  statementUz: "Brauzer «home» sahifasida ochilgan. Unga uch xil buyruq beriladi. «VISIT s» — s sahifasiga o‘tish; bunda oldinga qaytish tarixi butunlay o‘chadi. «BACK» — oldingi sahifaga qaytish; agar orqada sahifa bo‘lmasa, hech narsa o‘zgarmaydi. «FORWARD» — BACK bilan tark etilgan sahifaga qayta o‘tish; bunday sahifa bo‘lmasa, hech narsa o‘zgarmaydi. Har bir buyruqdan keyin joriy sahifani chiqaring.",
+  statementEn: "A browser opens on the page \"home\". It receives three kinds of commands. \"VISIT s\" — go to page s; this wipes the forward history completely. \"BACK\" — return to the previous page; if there is no page behind, nothing changes. \"FORWARD\" — go again to a page left by BACK; if there is no such page, nothing changes. After every command print the current page.",
+  inputUz: "Birinchi qatorda buyruqlar soni q beriladi. Keyingi q ta qatorning har birida bitta buyruq keladi.",
+  inputEn: "The first line contains the number of commands q. Each of the next q lines contains one command.",
+  outputUz: "Har bir buyruqdan keyin alohida qatorda joriy sahifani chiqaring.",
+  outputEn: "After each command print the current page on its own line.",
+  constraintList: ["1 ≤ q ≤ 2·10^5", "page names are 1 to 10 lowercase Latin letters"],
+  constraintListUz: ["1 ≤ q ≤ 2·10^5", "sahifa nomlari 1 dan 10 tagacha kichik lotin harfidan iborat"],
+  sampleInputs: ["7\nVISIT news\nVISIT sport\nBACK\nBACK\nBACK\nFORWARD\nVISIT mail\n", "4\nVISIT a\nBACK\nVISIT b\nFORWARD\n"],
+  expect: ["news\nsport\nnews\nhome\nhome\nnews\nmail\n", "a\nhome\nb\nb\n"],
+  sampleNotesUz: ["Birinchi misolda uchinchi BACK hech narsani o‘zgartirmaydi — «home» dan orqada sahifa yo‘q. Ikkinchida «VISIT b» oldinga tarixni o‘chiradi, shuning uchun FORWARD «a» ga qaytarmaydi."],
+  sampleNotesEn: ["In the first example the third BACK changes nothing — there is no page behind \"home\". In the second \"VISIT b\" wipes the forward history, so FORWARD does not lead back to \"a\"."],
+  testInputs: ["7\nVISIT news\nVISIT sport\nBACK\nBACK\nBACK\nFORWARD\nVISIT mail\n", "4\nVISIT a\nBACK\nVISIT b\nFORWARD\n", "3\nBACK\nFORWARD\nBACK\n", "8\nVISIT a\nVISIT b\nVISIT c\nBACK\nBACK\nFORWARD\nFORWARD\nFORWARD\n", "6\nVISIT home\nBACK\nFORWARD\nVISIT x\nBACK\nBACK\n"],
+  sol: `int q;cin>>q;vector<string>back,fwd;string cur="home";while(q--){string c;cin>>c;if(c=="VISIT"){string s;cin>>s;back.push_back(cur);cur=s;fwd.clear();}else if(c=="BACK"){if(!back.empty()){fwd.push_back(cur);cur=back.back();back.pop_back();}}else{if(!fwd.empty()){back.push_back(cur);cur=fwd.back();fwd.pop_back();}}cout<<cur<<"\\n";}`,
+  wrongNote: "Keeping the forward history after a VISIT lets FORWARD jump to a page that is no longer ahead.",
+  wrong: [
+    `int q;cin>>q;vector<string>back,fwd;string cur="home";while(q--){string c;cin>>c;if(c=="VISIT"){string s;cin>>s;back.push_back(cur);cur=s;}else if(c=="BACK"){if(!back.empty()){fwd.push_back(cur);cur=back.back();back.pop_back();}}else{if(!fwd.empty()){back.push_back(cur);cur=fwd.back();fwd.pop_back();}}cout<<cur<<"\\n";}`,
+  ],
+  gen: (r) => { const q = r.int(1, 10); let s = q + "\n"; for (let i = 0; i < q; i++) { const k = r.int(0, 2); s += (k === 0 ? "VISIT " + r.str(1, "abc") : k === 1 ? "BACK" : "FORWARD") + "\n"; } return s; },
+  brute: `int q;cin>>q;vector<string>h{"home"};int idx=0;while(q--){string c;cin>>c;if(c=="VISIT"){string s;cin>>s;h.resize(idx+1);h.push_back(s);idx++;}else if(c=="BACK"){if(idx>0)idx--;}else{if(idx+1<(int)h.size())idx++;}cout<<h[idx]<<"\\n";}`,
+  big: [
+    { seed: 1, note: "a hundred thousand mixed commands", code: `q = []\nfor _ in range(100000):\n    k = r.int(0, 2)\n    q.append("VISIT " + text(r, r.int(1, 6), "abcdefghij") if k == 0 else ("BACK" if k == 1 else "FORWARD"))\nreturn "100000\\n" + "\\n".join(q)` },
+  ],
+});
+
+export default P;

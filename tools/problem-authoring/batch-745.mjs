@@ -1,0 +1,328 @@
+/* Batch 745 — B745–B754 of the hundred added on 2026-10-31, at 1600–1700:
+ * the 24 game, integer partitions, subset sums, distinct substrings of one
+ * length, tree centres, axis-aligned squares, word ladders, water jugs,
+ * stars and bars, and counting smaller elements to the right. Every task is a
+ * well-known exercise restated for AlgoYo'l in our own words.
+ */
+import { line } from "./gen-lib.mjs";
+
+const P = [];
+const tests = (r, k, one) => { const t = r.int(1, k); let s = t + "\n"; for (let i = 0; i < t; i++) s += one(r); return s; };
+
+/* Every multiset of four cards from 1..13 whose index is ≡ m (mod k), as one test. */
+const cards = (k, m) => { const q = []; let i = 0; for (let a = 1; a <= 13; a++) for (let b = a; b <= 13; b++) for (let c = b; c <= 13; c++) for (let d = c; d <= 13; d++) if (i++ % k === m) q.push([a, b, c, d].join(" ")); return q.length + "\n" + q.join("\n") + "\n"; };
+
+/* ------------------------------------------------------------------ 1600 */
+P.push({
+  id: "B745", judge: "bt-make-24", topic: "backtracking", rating: 1600,
+  tag: "Exhaustive search", timeLimitMs: 1000,
+  uz: "24 hosil qilish",
+  en: "Making 24",
+  statementUz: "To‘rtta butun son berilgan. Ularning har biridan aynan bir marta foydalanib, istalgan tartibda joylab, qo‘shish, ayirish, ko‘paytirish, bo‘lish amallari va qavslar yordamida 24 ga teng ifoda tuzish mumkinmi? Bo‘lish aniq bajariladi (kasr qoldiriladi, masalan 8 / 3 = 8/3), nolga bo‘lish mumkin emas. Sonlarni yonma-yon yozib, ko‘p xonali son hosil qilish mumkin emas.",
+  statementEn: "You are given four integers. Using each of them exactly once, in any order, with addition, subtraction, multiplication, division and parentheses, can you build an expression equal to 24? Division is exact (fractions are kept, so 8 / 3 = 8/3), and dividing by zero is not allowed. Numbers may not be glued together into a longer number.",
+  inputUz: "Birinchi qatorda testlar soni t beriladi. Keyingi t ta qatorning har birida to‘rtta son keladi.",
+  inputEn: "The first line contains the number of tests t. Each of the next t lines contains four numbers.",
+  outputUz: "Har bir test uchun alohida qatorda YES yoki NO chiqaring.",
+  outputEn: "For each test print YES or NO on its own line.",
+  constraintList: ["1 ≤ t ≤ 2000", "every number is from 1 to 13"],
+  constraintListUz: ["1 ≤ t ≤ 2000", "har bir son 1 dan 13 gacha"],
+  sampleInputs: ["4\n1 2 3 4\n3 3 8 8\n1 1 1 1\n1 5 5 5\n"],
+  expect: ["YES\nYES\nNO\nYES\n"],
+  sampleNotesUz: ["1 · 2 · 3 · 4 = 24. 8 / (3 − 8 / 3) = 8 / (1/3) = 24 — bu yerda kasrsiz iloj yo‘q. 5 · (5 − 1 / 5) = 24. To‘rtta birlikdan eng ko‘pi 4 hosil bo‘ladi."],
+  sampleNotesEn: ["1 · 2 · 3 · 4 = 24. 8 / (3 − 8 / 3) = 8 / (1/3) = 24 — impossible without fractions. 5 · (5 − 1 / 5) = 24. Four ones give at most 4."],
+  testInputs: ["4\n1 2 3 4\n3 3 8 8\n1 1 1 1\n1 5 5 5\n", "4\n4 4 10 10\n1 3 4 6\n6 6 6 6\n13 13 13 13\n", cards(9, 0), cards(9, 4), cards(7, 3)],
+  sol: `typedef pair<long long,long long> F;auto norm=[](F a){if(a.second<0){a.first=-a.first;a.second=-a.second;}long long g=__gcd(llabs(a.first),a.second);if(g==0)g=1;return F(a.first/g,a.second/g);};function<bool(vector<F>)>go=[&](vector<F> v)->bool{if(v.size()==1)return v[0].first==24*v[0].second;for(size_t i=0;i<v.size();++i)for(size_t j=0;j<v.size();++j){if(i==j)continue;vector<F>rest;for(size_t k=0;k<v.size();++k)if(k!=i&&k!=j)rest.push_back(v[k]);F a=v[i],b=v[j];vector<F>c;c.push_back(norm(F(a.first*b.second+b.first*a.second,a.second*b.second)));c.push_back(norm(F(a.first*b.second-b.first*a.second,a.second*b.second)));c.push_back(norm(F(a.first*b.first,a.second*b.second)));if(b.first!=0)c.push_back(norm(F(a.first*b.second,a.second*b.first)));for(auto&x:c){rest.push_back(x);if(go(rest))return true;rest.pop_back();}}return false;};int t;cin>>t;while(t--){vector<F>v;for(int i=0;i<4;++i){long long x;cin>>x;v.push_back(F(x,1));}cout<<(go(v)?"YES":"NO")<<"\\n";}`,
+  wrongNote: "Integer division loses the fractions that 3 3 8 8 needs; combining the numbers only from left to right never tries (a ∘ b) ∘ (c ∘ d).",
+  wrong: [
+    `function<bool(vector<long long>)>go=[&](vector<long long> v)->bool{if(v.size()==1)return v[0]==24;for(size_t i=0;i<v.size();++i)for(size_t j=0;j<v.size();++j){if(i==j)continue;vector<long long>rest;for(size_t k=0;k<v.size();++k)if(k!=i&&k!=j)rest.push_back(v[k]);long long a=v[i],b=v[j];vector<long long>c{a+b,a-b,a*b};if(b!=0&&a%b==0)c.push_back(a/b);for(auto x:c){rest.push_back(x);if(go(rest))return true;rest.pop_back();}}return false;};int t;cin>>t;while(t--){vector<long long>v(4);for(auto&x:v)cin>>x;cout<<(go(v)?"YES":"NO")<<"\\n";}`,
+    `typedef pair<long long,long long> F;auto norm=[](F a){if(a.second<0){a.first=-a.first;a.second=-a.second;}long long g=__gcd(llabs(a.first),a.second);if(g==0)g=1;return F(a.first/g,a.second/g);};auto ops=[&](F a,F b){vector<F>c;c.push_back(norm(F(a.first*b.second+b.first*a.second,a.second*b.second)));c.push_back(norm(F(a.first*b.second-b.first*a.second,a.second*b.second)));c.push_back(norm(F(b.first*a.second-a.first*b.second,a.second*b.second)));c.push_back(norm(F(a.first*b.first,a.second*b.second)));if(b.first)c.push_back(norm(F(a.first*b.second,a.second*b.first)));if(a.first)c.push_back(norm(F(b.first*a.second,b.second*a.first)));return c;};int t;cin>>t;while(t--){vector<long long>v(4);for(auto&x:v)cin>>x;sort(v.begin(),v.end());bool ok=false;do{for(F x:ops(F(v[0],1),F(v[1],1)))for(F y:ops(x,F(v[2],1)))for(F z:ops(y,F(v[3],1)))if(z.first==24*z.second)ok=true;}while(next_permutation(v.begin(),v.end()));cout<<(ok?"YES":"NO")<<"\\n";}`,
+  ],
+  gen: (r) => tests(r, 4, (r) => line(r.ints(4, 1, 13)) + "\n"),
+  brute: `typedef pair<long long,long long> F;auto norm=[](F a){if(a.second<0){a.first=-a.first;a.second=-a.second;}long long g=__gcd(llabs(a.first),a.second);if(g==0)g=1;return F(a.first/g,a.second/g);};auto ap=[&](F a,F b,int o,bool&ok)->F{ok=true;if(o==0)return norm(F(a.first*b.second+b.first*a.second,a.second*b.second));if(o==1)return norm(F(a.first*b.second-b.first*a.second,a.second*b.second));if(o==2)return norm(F(a.first*b.first,a.second*b.second));if(b.first==0){ok=false;return a;}return norm(F(a.first*b.second,a.second*b.first));};int t;cin>>t;while(t--){vector<long long>v(4);for(auto&x:v)cin>>x;sort(v.begin(),v.end());bool found=false;do{F n0(v[0],1),n1(v[1],1),n2(v[2],1),n3(v[3],1);for(int o1=0;o1<4;++o1)for(int o2=0;o2<4;++o2)for(int o3=0;o3<4;++o3){bool a,b,c;F r;r=ap(ap(ap(n0,n1,o1,a),n2,o2,b),n3,o3,c);if(a&&b&&c&&r.first==24*r.second)found=true;r=ap(ap(n0,ap(n1,n2,o2,b),o1,a),n3,o3,c);if(a&&b&&c&&r.first==24*r.second)found=true;r=ap(ap(n0,n1,o1,a),ap(n2,n3,o3,c),o2,b);if(a&&b&&c&&r.first==24*r.second)found=true;r=ap(n0,ap(ap(n1,n2,o2,b),n3,o3,c),o1,a);if(a&&b&&c&&r.first==24*r.second)found=true;r=ap(n0,ap(n1,ap(n2,n3,o3,c),o2,b),o1,a);if(a&&b&&c&&r.first==24*r.second)found=true;}}while(next_permutation(v.begin(),v.end()));cout<<(found?"YES":"NO")<<"\\n";}`,
+});
+
+P.push({
+  id: "B746", judge: "dp-count-partitions", topic: "dynamic-programming", rating: 1600,
+  tag: "Counting DP", timeLimitMs: 1000,
+  uz: "Sonni bo‘laklarga ajratish usullari",
+  en: "Ways to split a number",
+  statementUz: "Musbat butun n sonini musbat butun sonlar yig‘indisi ko‘rinishida necha xil usulda yozish mumkin? Qo‘shiluvchilar tartibi ahamiyatsiz: 3 + 1 va 1 + 3 bitta usul. n ning o‘zi ham bitta usul hisoblanadi. Masalan, 4 = 4 = 3 + 1 = 2 + 2 = 2 + 1 + 1 = 1 + 1 + 1 + 1 — besh usul. Javob katta bo‘lgani uchun uni 10^9 + 7 ga bo‘lgandagi qoldiqni chiqaring. Har bir so‘rovga javob bering.",
+  statementEn: "In how many ways can a positive integer n be written as a sum of positive integers? The order of the terms does not matter: 3 + 1 and 1 + 3 are the same way. n on its own also counts as a way. For example, 4 = 4 = 3 + 1 = 2 + 2 = 2 + 1 + 1 = 1 + 1 + 1 + 1 — five ways. The answer is large, so print it modulo 10^9 + 7. Answer every query.",
+  inputUz: "Birinchi qatorda so‘rovlar soni t beriladi. Keyingi t ta qatorning har birida n keladi.",
+  inputEn: "The first line contains the number of queries t. Each of the next t lines contains n.",
+  outputUz: "Har bir so‘rov uchun alohida qatorda javobni chiqaring.",
+  outputEn: "For each query print the answer on its own line.",
+  constraintList: ["1 ≤ t ≤ 10^4", "1 ≤ n ≤ 5000"],
+  constraintListUz: ["1 ≤ t ≤ 10^4", "1 ≤ n ≤ 5000"],
+  sampleInputs: ["4\n4\n1\n7\n100\n"],
+  expect: ["5\n1\n15\n190569292\n"],
+  sampleNotesUz: ["7 ni 15 usulda yozish mumkin. 100 ni esa 190 569 292 usulda — bu son hali modulga yetmagan."],
+  sampleNotesEn: ["7 can be written in 15 ways. 100 can be written in 190 569 292 ways — not yet large enough for the modulus to matter."],
+  testInputs: ["4\n4\n1\n7\n100\n", "3\n5000\n2\n3\n", "4\n121\n122\n1000\n4999\n"],
+  sol: `const long long M=1000000007;int N=5000;vector<long long>d(N+1,0);d[0]=1;for(int k=1;k<=N;++k)for(int s=k;s<=N;++s){d[s]+=d[s-k];if(d[s]>=M)d[s]-=M;}int t;cin>>t;while(t--){int n;cin>>n;cout<<d[n]<<"\\n";}`,
+  wrongNote: "Swapping the two loops counts ordered sums, so 3 + 1 and 1 + 3 count twice; skipping the remainder overflows long before n = 5000.",
+  wrong: [
+    `const long long M=1000000007;int N=5000;vector<long long>d(N+1,0);d[0]=1;for(int s=1;s<=N;++s)for(int k=1;k<=s;++k){d[s]+=d[s-k];if(d[s]>=M)d[s]-=M;}int t;cin>>t;while(t--){int n;cin>>n;cout<<d[n]<<"\\n";}`,
+    `int N=5000;vector<long long>d(N+1,0);d[0]=1;for(int k=1;k<=N;++k)for(int s=k;s<=N;++s)d[s]+=d[s-k];int t;cin>>t;while(t--){int n;cin>>n;cout<<d[n]%1000000007<<"\\n";}`,
+  ],
+  gen: (r) => tests(r, 4, (r) => r.int(1, 40) + "\n"),
+  brute: `function<long long(int,int)>go=[&](int n,int mx)->long long{if(n==0)return 1;long long c=0;for(int p=min(n,mx);p>=1;--p)c+=go(n-p,p);return c;};int t;cin>>t;while(t--){int n;cin>>n;cout<<go(n,n)%1000000007<<"\\n";}`,
+  big: [
+    { seed: 1, note: "ten thousand queries up to 5000", code: `q = [str(r.int(1, 5000)) for _ in range(10000)]\nreturn "10000\\n" + "\\n".join(q)` },
+  ],
+});
+
+P.push({
+  id: "B747", judge: "dp-money-sums", topic: "dynamic-programming", rating: 1600,
+  tag: "Subset sums", timeLimitMs: 1000,
+  uz: "Tangalar bilan to‘lanadigan summalar",
+  en: "Sums the coins can pay",
+  statementUz: "Sizda n ta tanga bor, i-tanganing qiymati x_i (qiymatlar takrorlanishi mumkin). Tangalarning bo‘sh bo‘lmagan qism-to‘plamini tanlab, ularning qiymatlari yig‘indisini to‘lash mumkin; har bir tanga ko‘pi bilan bir marta ishlatiladi. Shu usulda hosil qilinadigan barcha turli summalarni toping; bir necha usulda to‘lanadigan summa bir marta yoziladi.",
+  statementEn: "You have n coins, and coin i is worth x_i (values may repeat). Choosing a non-empty subset of the coins, you can pay the sum of their values; every coin is used at most once. Find all the different sums that can be formed this way; a sum that can be paid in several ways is listed once.",
+  inputUz: "Birinchi qatorda n, ikkinchi qatorda x_1, …, x_n beriladi.",
+  inputEn: "The first line contains n, the second x_1, …, x_n.",
+  outputUz: "Birinchi qatorda turli summalar sonini, ikkinchi qatorda esa ularning o‘zini o‘sish tartibida chiqaring.",
+  outputEn: "Print the number of different sums on the first line, and the sums themselves in increasing order on the second.",
+  constraintList: ["1 ≤ n ≤ 100", "1 ≤ x_i ≤ 1000"],
+  constraintListUz: ["1 ≤ n ≤ 100", "1 ≤ x_i ≤ 1000"],
+  sampleInputs: ["4\n4 2 5 2\n"],
+  expect: ["9\n2 4 5 6 7 8 9 11 13\n"],
+  sampleNotesUz: ["Masalan, 9 = 4 + 5 = 2 + 2 + 5, 13 — barcha tangalar. 3 ni to‘lab bo‘lmaydi, 2 ni esa ikki xil usulda to‘lash mumkin, lekin u bir marta yoziladi."],
+  sampleNotesEn: ["For example, 9 = 4 + 5 = 2 + 2 + 5, and 13 uses every coin. 3 cannot be paid, and 2 can be paid in two ways but is listed once."],
+  testInputs: ["4\n4 2 5 2\n", "1\n1000\n", "3\n1 1 1\n", "5\n3 6 9 12 15\n", "6\n1000 999 1 2 500 501\n"],
+  sol: `int n;cin>>n;vector<int>x(n);int S=0;for(auto&v:x){cin>>v;S+=v;}vector<char>can(S+1,0);can[0]=1;for(int v:x)for(int s=S;s>=v;--s)if(can[s-v])can[s]=1;vector<int>res;for(int s=1;s<=S;++s)if(can[s])res.push_back(s);cout<<res.size()<<"\\n";for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`,
+  wrongNote: "Running the inner loop upwards lets a coin be used again and again; listing the empty sum 0 counts a payment of nothing.",
+  wrong: [
+    `int n;cin>>n;vector<int>x(n);int S=0;for(auto&v:x){cin>>v;S+=v;}vector<char>can(S+1,0);can[0]=1;for(int v:x)for(int s=v;s<=S;++s)if(can[s-v])can[s]=1;vector<int>res;for(int s=1;s<=S;++s)if(can[s])res.push_back(s);cout<<res.size()<<"\\n";for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`,
+    `int n;cin>>n;vector<int>x(n);int S=0;for(auto&v:x){cin>>v;S+=v;}vector<char>can(S+1,0);can[0]=1;for(int v:x)for(int s=S;s>=v;--s)if(can[s-v])can[s]=1;vector<int>res;for(int s=0;s<=S;++s)if(can[s])res.push_back(s);cout<<res.size()<<"\\n";for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`,
+  ],
+  gen: (r) => { const n = r.int(1, 8); return n + "\n" + line(r.ints(n, 1, 9)) + "\n"; },
+  brute: `int n;cin>>n;vector<int>x(n);for(auto&v:x)cin>>v;set<int>s;for(int m=1;m<(1<<n);++m){int t=0;for(int i=0;i<n;++i)if(m>>i&1)t+=x[i];s.insert(t);}cout<<s.size()<<"\\n";int k=0;for(int v:s){cout<<v<<(++k==(int)s.size()?"\\n":" ");}`,
+  big: [
+    { seed: 1, note: "a hundred large coins", code: `return "100\\n" + line(r.ints(100, 1, 1000))` },
+    { seed: 2, note: "a hundred coins of awkward even values", code: `return "100\\n" + line([2 * r.int(250, 500) for _ in range(100)])` },
+  ],
+});
+
+P.push({
+  id: "B748", judge: "str-distinct-substrings-length-k", topic: "strings", rating: 1600,
+  tag: "Hashing", timeLimitMs: 1000,
+  uz: "k uzunlikdagi turli qism-satrlar",
+  en: "Distinct substrings of length k",
+  statementUz: "Kichik lotin harflaridan iborat s satri va k soni berilgan. s ning uzunligi aynan k bo‘lgan qism-satrlari (ketma-ket kelgan k ta harf) orasida nechta har xili bor? Bir xil o‘qiladigan qism-satrlar s ning qayeridan olinganidan qat'i nazar bitta deb sanaladi. Masalan, «abab» da uzunligi 2 bo‘lgan qism-satrlar «ab», «ba», «ab» — ulardan 2 tasi har xil.",
+  statementEn: "You are given a string s of lowercase Latin letters and a number k. Among the substrings of s of length exactly k (k consecutive letters), how many are different? Substrings that read the same are counted once, wherever in s they come from. For example, the substrings of length 2 of \"abab\" are \"ab\", \"ba\" and \"ab\" — 2 of them are different.",
+  inputUz: "Birinchi qatorda s, ikkinchi qatorda k beriladi.",
+  inputEn: "The first line contains s, the second k.",
+  outputUz: "Yagona sonni — har xil qism-satrlar sonini chiqaring.",
+  outputEn: "Print a single number — the number of different substrings.",
+  constraintList: ["1 ≤ k ≤ |s| ≤ 2·10^5", "s consists of lowercase Latin letters"],
+  constraintListUz: ["1 ≤ k ≤ |s| ≤ 2·10^5", "s faqat kichik lotin harflaridan iborat"],
+  sampleInputs: ["abab\n2\n", "aaaaa\n3\n", "abcab\n3\n"],
+  expect: ["2\n", "1\n", "3\n"],
+  sampleNotesUz: ["«aaaaa» da uzunligi 3 bo‘lgan uchta qism-satr bor, lekin hammasi «aaa». «abcab» da «abc», «bca», «cab» — hammasi har xil."],
+  sampleNotesEn: ["\"aaaaa\" has three substrings of length 3, but all of them are \"aaa\". In \"abcab\" they are \"abc\", \"bca\" and \"cab\" — all different."],
+  testInputs: ["abab\n2\n", "aaaaa\n3\n", "abcab\n3\n", "z\n1\n", "abcdef\n6\n", "abcabcabc\n1\n", "aabaab\n3\n", "abababab\n4\n"],
+  sol: `string s;int k;cin>>s>>k;int n=s.size();const unsigned long long MOD=(1ULL<<61)-1,B=911382323;auto mul=[&](unsigned long long a,unsigned long long b){__uint128_t c=(__uint128_t)a*b;unsigned long long lo=(unsigned long long)(c&MOD),hi=(unsigned long long)(c>>61);unsigned long long r=lo+hi;if(r>=MOD)r-=MOD;return r;};unsigned long long pk=1;for(int i=0;i<k;++i)pk=mul(pk,B);unsigned long long h=0;vector<unsigned long long>hs;for(int i=0;i<n;++i){h=mul(h,B)+(unsigned long long)(s[i]-'a'+1);if(h>=MOD)h-=MOD;if(i>=k){unsigned long long sub=mul(pk,(unsigned long long)(s[i-k]-'a'+1));h=(h+MOD-sub)%MOD;}if(i>=k-1)hs.push_back(h);}sort(hs.begin(),hs.end());cout<<(unique(hs.begin(),hs.end())-hs.begin())<<"\\n";`,
+  wrongNote: "Counting every window ignores repeats; stopping one window early forgets the substring that ends at the last letter.",
+  wrong: [
+    `string s;int k;cin>>s>>k;cout<<s.size()-k+1<<"\\n";`,
+    `string s;int k;cin>>s>>k;set<string>st;for(int i=0;i+k<(int)s.size();++i)st.insert(s.substr(i,k));if(st.empty())st.insert(s);cout<<st.size()<<"\\n";`,
+  ],
+  gen: (r) => { const s = r.str(r.int(1, 10), "ab"); return s + "\n" + r.int(1, s.length) + "\n"; },
+  brute: `string s;int k;cin>>s>>k;set<string>st;for(int i=0;i+k<=(int)s.size();++i)st.insert(s.substr(i,k));cout<<st.size()<<"\\n";`,
+  slow: [`string s;int k;cin>>s>>k;set<string>st;for(int i=0;i+k<=(int)s.size();++i)st.insert(s.substr(i,k));cout<<st.size()<<"\\n";`],
+  big: [
+    { seed: 1, note: "long substrings of a random string: storing each one is quadratic", code: `return text(r, 200000, "ab") + "\\n100000"` },
+    { seed: 2, note: "a periodic string with many repeats", code: `return "abcde" * 40000 + "\\n50000"` },
+  ],
+});
+
+/* ------------------------------------------------------------------ 1700 */
+P.push({
+  id: "B749", judge: "tree-centres-min-height", topic: "trees", rating: 1700,
+  tag: "Tree centre", timeLimitMs: 1000,
+  uz: "Daraxt markazlari",
+  en: "The centres of a tree",
+  statementUz: "n ta uchdan iborat daraxt berilgan, har bir qirraning uzunligi 1. v uchning ekssentrisiteti — v dan eng uzoq uchgacha bo‘lgan masofa. Ekssentrisiteti eng kichik bo‘lgan uchlar daraxt markazlari deyiladi: daraxtni shunday uchdan osib qo‘ysak, uning balandligi eng kichik bo‘ladi. Barcha markazlarni o‘sish tartibida chiqaring. Har qanday daraxtda bitta yoki ikkita markaz bo‘ladi.",
+  statementEn: "You are given a tree of n vertices; every edge has length 1. The eccentricity of a vertex v is the distance from v to the vertex farthest from it. The vertices of smallest eccentricity are the centres of the tree: hanging the tree from such a vertex makes it as low as possible. Print all the centres in increasing order. Every tree has one or two centres.",
+  inputUz: "Birinchi qatorda n beriladi. Keyingi n − 1 ta qatorning har birida qirra — ikki uch raqami keladi.",
+  inputEn: "The first line contains n. Each of the next n − 1 lines contains an edge — two vertex numbers.",
+  outputUz: "Markazlarni o‘sish tartibida bir qatorda chiqaring.",
+  outputEn: "Print the centres in increasing order on one line.",
+  constraintList: ["1 ≤ n ≤ 2·10^5", "the edges form a tree"],
+  constraintListUz: ["1 ≤ n ≤ 2·10^5", "qirralar daraxt hosil qiladi"],
+  sampleInputs: ["6\n1 2\n2 3\n3 4\n4 5\n3 6\n", "4\n1 2\n2 3\n3 4\n"],
+  expect: ["3\n", "2 3\n"],
+  sampleNotesUz: ["Birinchi daraxtda 3-uchdan eng uzoq uch 2 qadam narida. Ikkinchi daraxt 4 uchli zanjir: 2- va 3-uchlarning ikkalasidan ham eng uzoq uch 2 qadam narida."],
+  sampleNotesEn: ["In the first tree the farthest vertex from vertex 3 is 2 steps away. The second tree is a chain of 4 vertices: from both vertex 2 and vertex 3 the farthest vertex is 2 steps away."],
+  testInputs: ["6\n1 2\n2 3\n3 4\n4 5\n3 6\n", "4\n1 2\n2 3\n3 4\n", "1\n", "2\n2 1\n", "7\n1 2\n1 3\n1 4\n4 5\n5 6\n6 7\n", "9\n1 2\n2 3\n3 4\n4 5\n1 6\n1 7\n1 8\n1 9\n"],
+  sol: `int n;cin>>n;vector<vector<int>>g(n+1);for(int i=0;i<n-1;++i){int a,b;cin>>a>>b;g[a].push_back(b);g[b].push_back(a);}auto bfs=[&](int s,vector<int>&d,vector<int>&par){d.assign(n+1,-1);par.assign(n+1,0);vector<int>q{s};d[s]=0;for(size_t i=0;i<q.size();++i)for(int u:g[q[i]])if(d[u]<0){d[u]=d[q[i]]+1;par[u]=q[i];q.push_back(u);}return q.back();};vector<int>d,par;int a=bfs(1,d,par);int b=bfs(a,d,par);int D=d[b];vector<int>path;for(int v=b;v!=a;v=par[v])path.push_back(v);path.push_back(a);vector<int>res;res.push_back(path[D/2]);if(D%2)res.push_back(path[D/2+1]);sort(res.begin(),res.end());for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`,
+  wrongNote: "The centroid balances subtree sizes, not distances, so on a broom it lands at the bushy end; printing only one middle vertex loses the second centre of an odd-length diameter.",
+  wrong: [
+    `int n;cin>>n;vector<vector<int>>g(n+1);for(int i=0;i<n-1;++i){int a,b;cin>>a>>b;g[a].push_back(b);g[b].push_back(a);}vector<int>par(n+1,0),q{1},sz(n+1,1);par[1]=-1;for(size_t i=0;i<q.size();++i)for(int u:g[q[i]])if(u!=par[q[i]]){par[u]=q[i];q.push_back(u);}for(int i=n-1;i>0;--i)sz[par[q[i]]]+=sz[q[i]];vector<int>res;for(int v=1;v<=n;++v){int mx=n-sz[v];for(int u:g[v])if(u!=par[v])mx=max(mx,sz[u]);if(mx*2<=n)res.push_back(v);}for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`,
+    `int n;cin>>n;vector<vector<int>>g(n+1);for(int i=0;i<n-1;++i){int a,b;cin>>a>>b;g[a].push_back(b);g[b].push_back(a);}auto bfs=[&](int s,vector<int>&d,vector<int>&par){d.assign(n+1,-1);par.assign(n+1,0);vector<int>q{s};d[s]=0;for(size_t i=0;i<q.size();++i)for(int u:g[q[i]])if(d[u]<0){d[u]=d[q[i]]+1;par[u]=q[i];q.push_back(u);}return q.back();};vector<int>d,par;int a=bfs(1,d,par);int b=bfs(a,d,par);int D=d[b];vector<int>path;for(int v=b;v!=a;v=par[v])path.push_back(v);path.push_back(a);cout<<path[D/2]<<"\\n";`,
+  ],
+  gen: (r) => { const n = r.int(1, 9); return n + "\n" + r.tree(n).map((e) => e.join(" ") + "\n").join(""); },
+  brute: `int n;cin>>n;vector<vector<int>>g(n+1);for(int i=0;i<n-1;++i){int a,b;cin>>a>>b;g[a].push_back(b);g[b].push_back(a);}vector<int>ecc(n+1);for(int s=1;s<=n;++s){vector<int>d(n+1,-1);vector<int>q{s};d[s]=0;for(size_t i=0;i<q.size();++i)for(int u:g[q[i]])if(d[u]<0){d[u]=d[q[i]]+1;q.push_back(u);}ecc[s]=*max_element(d.begin()+1,d.end());}int mn=*min_element(ecc.begin()+1,ecc.end());vector<int>res;for(int v=1;v<=n;++v)if(ecc[v]==mn)res.push_back(v);for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`,
+  slow: [`int n;cin>>n;vector<vector<int>>g(n+1);for(int i=0;i<n-1;++i){int a,b;cin>>a>>b;g[a].push_back(b);g[b].push_back(a);}vector<int>ecc(n+1);for(int s=1;s<=n;++s){vector<int>d(n+1,-1);vector<int>q{s};d[s]=0;for(size_t i=0;i<q.size();++i)for(int u:g[q[i]])if(d[u]<0){d[u]=d[q[i]]+1;q.push_back(u);}ecc[s]=*max_element(d.begin()+1,d.end());}int mn=*min_element(ecc.begin()+1,ecc.end());vector<int>res;for(int v=1;v<=n;++v)if(ecc[v]==mn)res.push_back(v);for(size_t i=0;i<res.size();++i)cout<<res[i]<<(i+1==res.size()?"\\n":" ");`],
+  big: [
+    { seed: 1, note: "a long chain: a search from every vertex is quadratic", code: `n = 150000\nreturn "%d\\n" % n + "\\n".join("%d %d" % e for e in tree_edges(r, n, "path"))` },
+    { seed: 2, note: "a random tree", code: `n = 199999\nreturn "%d\\n" % n + "\\n".join("%d %d" % e for e in tree_edges(r, n))` },
+  ],
+});
+
+P.push({
+  id: "B750", judge: "geo-count-axis-squares", topic: "geometry", rating: 1700,
+  tag: "Hashing points", timeLimitMs: 1000,
+  uz: "Nuqtalardan kvadratlar",
+  en: "Squares from points",
+  statementUz: "Tekislikda butun koordinatali n ta turli nuqta berilgan. Tomonlari koordinata o‘qlariga parallel bo‘lgan va to‘rtala uchi ham berilgan nuqtalar orasida bo‘lgan nechta kvadrat bor? Kvadratning tomoni musbat bo‘lishi kerak. Ikki kvadrat uchlar to‘plami bilan farq qilsa, har xil hisoblanadi. Burilgan (o‘qlarga parallel bo‘lmagan) kvadratlar sanalmaydi.",
+  statementEn: "On the plane you are given n distinct points with integer coordinates. How many squares have sides parallel to the coordinate axes and all four corners among the given points? A square must have a positive side. Two squares are different if their sets of corners differ. Tilted squares (not parallel to the axes) are not counted.",
+  inputUz: "Birinchi qatorda n beriladi. Keyingi n ta qatorning har birida nuqtaning x va y koordinatalari keladi.",
+  inputEn: "The first line contains n. Each of the next n lines contains the coordinates x and y of a point.",
+  outputUz: "Yagona sonni — kvadratlar sonini chiqaring.",
+  outputEn: "Print a single number — the number of squares.",
+  constraintList: ["1 ≤ n ≤ 2000", "0 ≤ x, y ≤ 10^9", "all points are distinct"],
+  constraintListUz: ["1 ≤ n ≤ 2000", "0 ≤ x, y ≤ 10^9", "barcha nuqtalar har xil"],
+  sampleInputs: ["9\n0 0\n1 0\n2 0\n0 1\n1 1\n2 1\n0 2\n1 2\n2 2\n", "4\n1 0\n0 1\n2 1\n1 2\n"],
+  expect: ["5\n", "0\n"],
+  sampleNotesUz: ["3 × 3 panjarada tomoni 1 bo‘lgan 4 ta va tomoni 2 bo‘lgan 1 ta kvadrat bor. Ikkinchi misoldagi nuqtalar burilgan kvadrat hosil qiladi — u sanalmaydi."],
+  sampleNotesEn: ["A 3 × 3 grid of points holds 4 squares of side 1 and 1 square of side 2. The points of the second example form a tilted square, which does not count."],
+  testInputs: ["9\n0 0\n1 0\n2 0\n0 1\n1 1\n2 1\n0 2\n1 2\n2 2\n", "4\n1 0\n0 1\n2 1\n1 2\n", "1\n5 5\n", "4\n0 0\n1000000000 0\n0 1000000000\n1000000000 1000000000\n", "4\n0 0\n2 0\n0 1\n2 1\n", "6\n0 0\n1 0\n0 1\n1 1\n2 0\n2 1\n"],
+  sol: `int n;cin>>n;vector<pair<long long,long long>>p(n);set<pair<long long,long long>>s;for(auto&q:p){cin>>q.first>>q.second;s.insert(q);}map<long long,vector<long long>>byY;for(auto&q:p)byY[q.second].push_back(q.first);long long c=0;for(auto&kv:byY){auto&xs=kv.second;sort(xs.begin(),xs.end());for(size_t i=0;i<xs.size();++i)for(size_t j=i+1;j<xs.size();++j){long long d=xs[j]-xs[i];if(s.count(make_pair(xs[i],kv.first+d))&&s.count(make_pair(xs[j],kv.first+d)))c++;}}cout<<c<<"\\n";`,
+  wrongNote: "Treating every pair of points as a diagonal also counts tilted squares; checking a side both above and below the pair counts every square twice.",
+  wrong: [
+    `int n;cin>>n;vector<pair<long long,long long>>p(n);set<pair<long long,long long>>s;for(auto&q:p){cin>>q.first>>q.second;s.insert(q);}long long c=0;for(int i=0;i<n;++i)for(int j=i+1;j<n;++j){long long sx=p[i].first+p[j].first,sy=p[i].second+p[j].second,dx=p[j].first-p[i].first,dy=p[j].second-p[i].second;if((sx-dy)%2||(sy+dx)%2)continue;if(s.count(make_pair((sx-dy)/2,(sy+dx)/2))&&s.count(make_pair((sx+dy)/2,(sy-dx)/2)))c++;}cout<<c/2<<"\\n";`,
+    `int n;cin>>n;vector<pair<long long,long long>>p(n);set<pair<long long,long long>>s;for(auto&q:p){cin>>q.first>>q.second;s.insert(q);}map<long long,vector<long long>>byY;for(auto&q:p)byY[q.second].push_back(q.first);long long c=0;for(auto&kv:byY){auto&xs=kv.second;sort(xs.begin(),xs.end());for(size_t i=0;i<xs.size();++i)for(size_t j=i+1;j<xs.size();++j){long long d=xs[j]-xs[i];if(s.count(make_pair(xs[i],kv.first+d))&&s.count(make_pair(xs[j],kv.first+d)))c++;if(s.count(make_pair(xs[i],kv.first-d))&&s.count(make_pair(xs[j],kv.first-d)))c++;}}cout<<c<<"\\n";`,
+  ],
+  gen: (r) => { const n = r.int(1, 10); const seen = new Set(); const pts = []; while (pts.length < n) { const x = r.int(0, 3), y = r.int(0, 3), k = x + "," + y; if (!seen.has(k)) { seen.add(k); pts.push(x + " " + y); } if (seen.size === 16) break; } return pts.length + "\n" + pts.join("\n") + "\n"; },
+  brute: `int n;cin>>n;vector<pair<long long,long long>>p(n);for(auto&q:p)cin>>q.first>>q.second;set<pair<long long,long long>>s(p.begin(),p.end());long long c=0;for(auto&a:p)for(long long d=1;d<=3;++d)if(s.count(make_pair(a.first+d,a.second))&&s.count(make_pair(a.first,a.second+d))&&s.count(make_pair(a.first+d,a.second+d)))c++;cout<<c<<"\\n";`,
+  slow: [`int n;cin>>n;vector<pair<long long,long long>>p(n);for(auto&q:p)cin>>q.first>>q.second;long long c=0;for(int i=0;i<n;++i)for(int j=0;j<n;++j){if(p[j].second!=p[i].second||p[j].first<=p[i].first)continue;long long d=p[j].first-p[i].first;bool u=false,v=false;for(int k=0;k<n;++k){if(p[k].first==p[i].first&&p[k].second==p[i].second+d)u=true;if(p[k].first==p[j].first&&p[k].second==p[j].second+d)v=true;}if(u&&v)c++;}cout<<c<<"\\n";`],
+  big: [
+    { seed: 1, note: "four long rows of points: checking corners by scanning is cubic", code: `pts = [(x, y) for x in range(500) for y in range(4)]\nr.shuffle(pts)\nreturn "%d\\n" % len(pts) + "\\n".join("%d %d" % q for q in pts)` },
+    { seed: 2, note: "a dense square block of points", code: `pts = [(x * 1000, y * 1000) for x in range(44) for y in range(45)]\nr.shuffle(pts)\nreturn "%d\\n" % len(pts) + "\\n".join("%d %d" % q for q in pts)` },
+  ],
+});
+
+P.push({
+  id: "B751", judge: "graph-word-ladder", topic: "graphs", rating: 1700,
+  tag: "BFS", timeLimitMs: 1000,
+  uz: "So‘zlar zinapoyasi",
+  en: "A ladder of words",
+  statementUz: "Lug‘atda bir xil uzunlikdagi n ta turli so‘z bor. Bitta qadamda so‘zning aynan bitta harfini boshqasiga almashtirish mumkin, lekin hosil bo‘lgan so‘z ham lug‘atda bo‘lishi kerak. Lug‘atdagi s so‘zidan t so‘zini hosil qilish uchun eng kamida nechta qadam kerak? Agar bunday qilib bo‘lmasa, −1 chiqaring.",
+  statementEn: "A dictionary holds n different words of the same length. In one step you may replace exactly one letter of a word with another letter, but the resulting word must also be in the dictionary. What is the smallest number of steps needed to turn the dictionary word s into the dictionary word t? If it cannot be done, print −1.",
+  inputUz: "Birinchi qatorda n beriladi. Keyingi n ta qatorda lug‘at so‘zlari keladi. Oxirgi qatorda s va t beriladi.",
+  inputEn: "The first line contains n. The next n lines hold the dictionary words. The last line contains s and t.",
+  outputUz: "Yagona sonni — qadamlar sonini yoki −1 ni chiqaring.",
+  outputEn: "Print a single number — the number of steps, or −1.",
+  constraintList: ["1 ≤ n ≤ 2·10^4", "all words have the same length from 1 to 8 and consist of lowercase Latin letters", "s and t are in the dictionary"],
+  constraintListUz: ["1 ≤ n ≤ 2·10^4", "barcha so‘zlar 1 dan 8 gacha bir xil uzunlikda va kichik lotin harflaridan iborat", "s va t lug‘atda bor"],
+  sampleInputs: ["6\ncold\ncord\ncard\nward\nwarm\nword\ncold warm\n", "3\nab\ncd\nad\nab cd\n"],
+  expect: ["4\n", "2\n"],
+  sampleNotesUz: ["cold → cord → card → ward → warm. «word» orqali qisqaroq yo‘l yo‘q. Ikkinchi misolda ab → ad → cd."],
+  sampleNotesEn: ["cold → cord → card → ward → warm. Going through \"word\" gives no shorter way. In the second example ab → ad → cd."],
+  testInputs: ["6\ncold\ncord\ncard\nward\nwarm\nword\ncold warm\n", "3\nab\ncd\nad\nab cd\n", "1\nx\nx x\n", "2\nab\ncd\nab cd\n", "5\naaa\naab\nabb\nbbb\naba\naaa bbb\n", "4\na\nb\nc\nz\na z\n"],
+  sol: `int n;cin>>n;vector<string>w(n);for(auto&x:w)cin>>x;string s,t;cin>>s>>t;int L=w[0].size();unordered_map<string,vector<int>>bucket;bucket.reserve(n*L*2);for(int i=0;i<n;++i)for(int p=0;p<L;++p){string k=w[i];k[p]='*';bucket[k].push_back(i);}int si=find(w.begin(),w.end(),s)-w.begin(),ti=find(w.begin(),w.end(),t)-w.begin();vector<int>d(n,-1);vector<int>q{si};d[si]=0;for(size_t i=0;i<q.size();++i){int v=q[i];for(int p=0;p<L;++p){string k=w[v];k[p]='*';auto&b=bucket[k];for(int u:b)if(d[u]<0){d[u]=d[v]+1;q.push_back(u);}b.clear();}}cout<<d[ti]<<"\\n";`,
+  wrongNote: "Counting the words on the ladder instead of the steps between them answers one too many.",
+  wrong: [
+    `int n;cin>>n;vector<string>w(n);for(auto&x:w)cin>>x;string s,t;cin>>s>>t;int L=w[0].size();unordered_map<string,vector<int>>bucket;for(int i=0;i<n;++i)for(int p=0;p<L;++p){string k=w[i];k[p]='*';bucket[k].push_back(i);}int si=find(w.begin(),w.end(),s)-w.begin(),ti=find(w.begin(),w.end(),t)-w.begin();vector<int>d(n,-1);vector<int>q{si};d[si]=1;for(size_t i=0;i<q.size();++i){int v=q[i];for(int p=0;p<L;++p){string k=w[v];k[p]='*';auto&b=bucket[k];for(int u:b)if(d[u]<0){d[u]=d[v]+1;q.push_back(u);}b.clear();}}cout<<d[ti]<<"\\n";`,
+  ],
+  gen: (r) => { const L = r.int(1, 3); const all = new Set(); const want = r.int(1, 10); for (let i = 0; i < 40 && all.size < want; i++) all.add(r.str(L, "abc")); const w = [...all]; return w.length + "\n" + w.join("\n") + "\n" + r.pick(w) + " " + r.pick(w) + "\n"; },
+  brute: `int n;cin>>n;vector<string>w(n);for(auto&x:w)cin>>x;string s,t;cin>>s>>t;const int INF=1e9;vector<vector<int>>d(n,vector<int>(n,INF));for(int i=0;i<n;++i)for(int j=0;j<n;++j){int df=0;for(size_t p=0;p<w[i].size();++p)df+=w[i][p]!=w[j][p];if(i==j)d[i][j]=0;else if(df==1)d[i][j]=1;}for(int k=0;k<n;++k)for(int i=0;i<n;++i)for(int j=0;j<n;++j)d[i][j]=min(d[i][j],d[i][k]+d[k][j]);int si=find(w.begin(),w.end(),s)-w.begin(),ti=find(w.begin(),w.end(),t)-w.begin();cout<<(d[si][ti]>=INF?-1:d[si][ti])<<"\\n";`,
+  slow: [`int n;cin>>n;vector<string>w(n);for(auto&x:w)cin>>x;string s,t;cin>>s>>t;int si=find(w.begin(),w.end(),s)-w.begin(),ti=find(w.begin(),w.end(),t)-w.begin();vector<int>d(n,-1);vector<int>q{si};d[si]=0;for(size_t i=0;i<q.size();++i){int v=q[i];for(int u=0;u<n;++u){if(d[u]>=0)continue;int df=0;for(size_t p=0;p<w[u].size()&&df<2;++p)df+=w[u][p]!=w[v][p];if(df==1){d[u]=d[v]+1;q.push_back(u);}}}cout<<d[ti]<<"\\n";`],
+  big: [
+    { seed: 1, note: "twenty thousand words over a small alphabet: comparing every pair is quadratic", code: `seen = set()\nw = []\nwhile len(w) < 20000:\n    x = text(r, 6, "abcdef")\n    if x not in seen:\n        seen.add(x)\n        w.append(x)\nreturn "20000\\n" + "\\n".join(w) + "\\n" + w[0] + " " + w[-1]` },
+  ],
+});
+
+P.push({
+  id: "B752", judge: "graph-water-jugs", topic: "graphs", rating: 1700,
+  tag: "BFS on states", timeLimitMs: 1000,
+  uz: "Ikki ko‘za",
+  en: "Two jugs",
+  statementUz: "Sig‘imi a litr va b litr bo‘lgan ikki ko‘za bor, boshida ikkalasi ham bo‘sh; suv cheksiz. Bitta amalda quyidagilardan birini qilish mumkin: ko‘zalardan birini to‘la to‘ldirish; birini to‘liq bo‘shatish; biridan ikkinchisiga suv quyish — quyish birinchisi bo‘shaguncha yoki ikkinchisi to‘lguncha davom etadi. Ko‘zalardan birida aynan c litr suv bo‘lishi uchun eng kamida nechta amal kerak? Iloji bo‘lmasa, −1 chiqaring.",
+  statementEn: "There are two jugs holding a litres and b litres, both empty at the start; water is unlimited. In one operation you may do one of the following: fill one jug to the top; empty one jug completely; pour water from one jug into the other — the pouring goes on until the first is empty or the second is full. What is the smallest number of operations after which one of the jugs holds exactly c litres? If it is impossible, print −1.",
+  inputUz: "Yagona qatorda a, b va c beriladi.",
+  inputEn: "The only line contains a, b and c.",
+  outputUz: "Yagona sonni — amallar sonini yoki −1 ni chiqaring.",
+  outputEn: "Print a single number — the number of operations, or −1.",
+  constraintList: ["1 ≤ a, b ≤ 1000", "0 ≤ c ≤ max(a, b)"],
+  constraintListUz: ["1 ≤ a, b ≤ 1000", "0 ≤ c ≤ max(a, b)"],
+  sampleInputs: ["3 5 4\n", "2 6 5\n", "4 9 0\n"],
+  expect: ["6\n", "-1\n", "0\n"],
+  sampleNotesUz: ["5 litrlini to‘ldiramiz (0, 5), 3 litrlikka quyamiz (3, 2), 3 litrlikni bo‘shatamiz (0, 2), quyamiz (2, 0), 5 litrlikni to‘ldiramiz (2, 5), 3 litrlikka quyamiz (3, 4). Ikkinchi misolda hajmlar har doim juft."],
+  sampleNotesEn: ["Fill the 5-litre jug (0, 5), pour into the 3-litre one (3, 2), empty the 3-litre one (0, 2), pour (2, 0), fill the 5-litre jug (2, 5), pour into the 3-litre one (3, 4). In the second example the amounts are always even."],
+  testInputs: ["3 5 4\n", "2 6 5\n", "4 9 0\n", "7 7 7\n", "1000 999 1\n", "1000 1 1000\n", "6 10 8\n", "997 1000 500\n"],
+  sol: `int a,b,c;cin>>a>>b>>c;vector<vector<int>>d(a+1,vector<int>(b+1,-1));vector<pair<int,int>>q;q.push_back(make_pair(0,0));d[0][0]=0;int ans=-1;for(size_t i=0;i<q.size();++i){int x=q[i].first,y=q[i].second;if(x==c||y==c){ans=d[x][y];break;}int px=min(x,b-y),py=min(y,a-x);pair<int,int>nx[6]={make_pair(a,y),make_pair(x,b),make_pair(0,y),make_pair(x,0),make_pair(x-px,y+px),make_pair(x+py,y-py)};for(auto&p:nx)if(d[p.first][p.second]<0){d[p.first][p.second]=d[x][y]+1;q.push_back(p);}}cout<<ans<<"\\n";`,
+  wrongNote: "Always pouring from the first jug into the second follows one fixed routine and misses shorter ones that pour the other way.",
+  wrong: [
+    `int a,b,c;cin>>a>>b>>c;vector<vector<int>>d(a+1,vector<int>(b+1,-1));vector<pair<int,int>>q;q.push_back(make_pair(0,0));d[0][0]=0;int ans=-1;for(size_t i=0;i<q.size();++i){int x=q[i].first,y=q[i].second;if(x==c||y==c){ans=d[x][y];break;}int px=min(x,b-y);pair<int,int>nx[5]={make_pair(a,y),make_pair(x,b),make_pair(0,y),make_pair(x,0),make_pair(x-px,y+px)};for(auto&p:nx)if(d[p.first][p.second]<0){d[p.first][p.second]=d[x][y]+1;q.push_back(p);}}cout<<ans<<"\\n";`,
+  ],
+  gen: (r) => { const a = r.int(1, 9), b = r.int(1, 9); return a + " " + b + " " + r.int(0, Math.max(a, b)) + "\n"; },
+  brute: `int a,b,c;cin>>a>>b>>c;const int INF=1e9;vector<vector<int>>d(a+1,vector<int>(b+1,INF));d[0][0]=0;for(int it=0;it<(a+1)*(b+1)+2;++it)for(int x=0;x<=a;++x)for(int y=0;y<=b;++y){if(d[x][y]>=INF)continue;int px=min(x,b-y),py=min(y,a-x);int nx[6][2]={{a,y},{x,b},{0,y},{x,0},{x-px,y+px},{x+py,y-py}};for(int k=0;k<6;++k){int &e=d[nx[k][0]][nx[k][1]];e=min(e,d[x][y]+1);}}int ans=INF;for(int x=0;x<=a;++x)for(int y=0;y<=b;++y)if((x==c||y==c)&&d[x][y]<ans)ans=d[x][y];cout<<(ans>=INF?-1:ans)<<"\\n";`,
+});
+
+P.push({
+  id: "B753", judge: "math-stars-and-bars", topic: "math", rating: 1700,
+  tag: "Combinatorics", timeLimitMs: 1000,
+  uz: "Olmalarni bolalarga bo‘lish",
+  en: "Sharing apples among children",
+  statementUz: "n ta bir xil olmani k ta bolaga bo‘lish kerak; har bir bola istalgancha olma olishi mumkin, hech narsa olmasligi ham mumkin, lekin barcha olmalar tarqatilishi shart. Bolalar har xil, olmalar esa bir xil, ya'ni taqsimot faqat har bir bola nechta olma olgani bilan aniqlanadi. Nechta turli taqsimot bor? Javobni 10^9 + 7 ga bo‘lgandagi qoldiqni chiqaring. Har bir so‘rovga javob bering.",
+  statementEn: "n identical apples have to be shared among k children; each child may get any number of apples, possibly none, but all the apples must be given out. The children are different and the apples are identical, so a sharing is determined only by how many apples each child gets. How many different sharings are there? Print the answer modulo 10^9 + 7. Answer every query.",
+  inputUz: "Birinchi qatorda so‘rovlar soni t beriladi. Keyingi t ta qatorning har birida n va k keladi.",
+  inputEn: "The first line contains the number of queries t. Each of the next t lines contains n and k.",
+  outputUz: "Har bir so‘rov uchun alohida qatorda javobni chiqaring.",
+  outputEn: "For each query print the answer on its own line.",
+  constraintList: ["1 ≤ t ≤ 10^5", "0 ≤ n ≤ 10^6", "1 ≤ k ≤ 10^6"],
+  constraintListUz: ["1 ≤ t ≤ 10^5", "0 ≤ n ≤ 10^6", "1 ≤ k ≤ 10^6"],
+  sampleInputs: ["3\n3 2\n2 3\n0 5\n"],
+  expect: ["4\n6\n1\n"],
+  sampleNotesUz: ["3 ta olmani 2 bolaga: (0, 3), (1, 2), (2, 1), (3, 0). 2 ta olmani 3 bolaga 6 usulda. Olma yo‘q bo‘lsa, yagona taqsimot — hech kim hech narsa olmaydi."],
+  sampleNotesEn: ["3 apples among 2 children: (0, 3), (1, 2), (2, 1), (3, 0). 2 apples among 3 children: 6 ways. With no apples there is a single sharing — nobody gets anything."],
+  testInputs: ["4\n3 2\n2 3\n0 5\n1000000 1000000\n", "3\n0 1\n1000000 1\n1 1000000\n", "3\n10 3\n5 5\n999999 2\n"],
+  sol: `const long long M=1000000007;int N=2000001;vector<long long>f(N),inv(N);f[0]=1;for(int i=1;i<N;++i)f[i]=f[i-1]*i%M;auto pw=[&](long long b,long long e){long long r=1;b%=M;while(e){if(e&1)r=r*b%M;b=b*b%M;e>>=1;}return r;};inv[N-1]=pw(f[N-1],M-2);for(int i=N-1;i>0;--i)inv[i-1]=inv[i]*i%M;int t;cin>>t;string out;while(t--){long long n,k;cin>>n>>k;out+=to_string(f[n+k-1]*inv[k-1]%M*inv[n]%M);out+='\\n';}cout<<out;`,
+  wrongNote: "C(n − 1, k − 1) counts sharings where every child gets at least one apple; C(n + k, k) adds a phantom extra child.",
+  wrong: [
+    `const long long M=1000000007;int N=2000001;vector<long long>f(N),inv(N);f[0]=1;for(int i=1;i<N;++i)f[i]=f[i-1]*i%M;auto pw=[&](long long b,long long e){long long r=1;b%=M;while(e){if(e&1)r=r*b%M;b=b*b%M;e>>=1;}return r;};inv[N-1]=pw(f[N-1],M-2);for(int i=N-1;i>0;--i)inv[i-1]=inv[i]*i%M;int t;cin>>t;while(t--){long long n,k;cin>>n>>k;if(n<k){cout<<0<<"\\n";continue;}cout<<f[n-1]*inv[k-1]%M*inv[n-k]%M<<"\\n";}`,
+    `const long long M=1000000007;int N=2000002;vector<long long>f(N),inv(N);f[0]=1;for(int i=1;i<N;++i)f[i]=f[i-1]*i%M;auto pw=[&](long long b,long long e){long long r=1;b%=M;while(e){if(e&1)r=r*b%M;b=b*b%M;e>>=1;}return r;};inv[N-1]=pw(f[N-1],M-2);for(int i=N-1;i>0;--i)inv[i-1]=inv[i]*i%M;int t;cin>>t;while(t--){long long n,k;cin>>n>>k;cout<<f[n+k]*inv[k]%M*inv[n]%M<<"\\n";}`,
+  ],
+  gen: (r) => tests(r, 5, (r) => r.int(0, 8) + " " + r.int(1, 6) + "\n"),
+  brute: `int t;cin>>t;while(t--){int n,k;cin>>n>>k;vector<long long>d(n+1,0);d[0]=1;for(int c=0;c<k;++c){vector<long long>e(n+1,0);for(int s=0;s<=n;++s)for(int g=0;g+s<=n;++g)e[s+g]=(e[s+g]+d[s])%1000000007;d=e;}cout<<d[n]<<"\\n";}`,
+  big: [
+    { seed: 1, note: "eighty thousand queries at the largest sizes", code: `q = ["%d %d" % (r.int(0, 10**6), r.int(1, 10**6)) for _ in range(80000)]\nreturn "80000\\n" + "\\n".join(q)` },
+  ],
+});
+
+P.push({
+  id: "B754", judge: "ds-count-smaller-after-self", topic: "data-structures", rating: 1700,
+  tag: "Fenwick tree", timeLimitMs: 1000,
+  uz: "O‘ngdagi kichiklar soni",
+  en: "Smaller ones to the right",
+  statementUz: "n ta butun sondan iborat massiv berilgan. Har bir i uchun undan o‘ngda turgan va a_i dan qat'iy kichik bo‘lgan elementlar sonini toping, ya'ni j > i va a_j < a_i bo‘lgan j lar sonini. Javoblarni massiv tartibida chiqaring. Qiymatlar manfiy va katta bo‘lishi mumkin.",
+  statementEn: "You are given an array of n integers. For every i find the number of elements standing to its right that are strictly smaller than a_i, that is, the number of j with j > i and a_j < a_i. Print the answers in the order of the array. The values can be negative and large.",
+  inputUz: "Birinchi qatorda n, ikkinchi qatorda a_1, …, a_n beriladi.",
+  inputEn: "The first line contains n, the second a_1, …, a_n.",
+  outputUz: "Bir qatorda n ta sonni bo‘sh joy bilan ajratib chiqaring.",
+  outputEn: "Print n numbers on one line, separated by spaces.",
+  constraintList: ["1 ≤ n ≤ 2·10^5", "−10^9 ≤ a_i ≤ 10^9"],
+  constraintListUz: ["1 ≤ n ≤ 2·10^5", "−10^9 ≤ a_i ≤ 10^9"],
+  sampleInputs: ["5\n5 2 6 1 2\n", "3\n7 7 7\n"],
+  expect: ["3 1 2 0 0\n", "0 0 0\n"],
+  sampleNotesUz: ["5 dan o‘ngda 2, 1 va 2 kichik — uchta. 2 dan o‘ngda faqat 1 kichik (oxirgi 2 teng, u sanalmaydi)."],
+  sampleNotesEn: ["To the right of 5 the smaller ones are 2, 1 and 2 — three of them. To the right of the first 2 only 1 is smaller (the last 2 is equal and does not count)."],
+  testInputs: ["5\n5 2 6 1 2\n", "3\n7 7 7\n", "1\n-1000000000\n", "6\n6 5 4 3 2 1\n", "6\n1000000000 -1000000000 0 0 -1 5\n"],
+  sol: `int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<long long>v=a;sort(v.begin(),v.end());v.erase(unique(v.begin(),v.end()),v.end());int m=v.size();vector<int>bit(m+1,0);vector<int>res(n);for(int i=n-1;i>=0;--i){int p=lower_bound(v.begin(),v.end(),a[i])-v.begin();int s=0;for(int k=p;k>0;k-=k&-k)s+=bit[k];res[i]=s;for(int k=p+1;k<=m;k+=k&-k)bit[k]++;}string out;for(int i=0;i<n;++i){out+=to_string(res[i]);out+=(i+1==n?'\\n':' ');}cout<<out;`,
+  wrongNote: "Counting equal values as smaller breaks the strict rule; counting to the left instead of the right answers a mirrored question.",
+  wrong: [
+    `int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<long long>v=a;sort(v.begin(),v.end());v.erase(unique(v.begin(),v.end()),v.end());int m=v.size();vector<int>bit(m+1,0);vector<int>res(n);for(int i=n-1;i>=0;--i){int p=lower_bound(v.begin(),v.end(),a[i])-v.begin()+1;int s=0;for(int k=p;k>0;k-=k&-k)s+=bit[k];res[i]=s;for(int k=p;k<=m;k+=k&-k)bit[k]++;}string out;for(int i=0;i<n;++i){out+=to_string(res[i]);out+=(i+1==n?'\\n':' ');}cout<<out;`,
+    `int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<long long>v=a;sort(v.begin(),v.end());v.erase(unique(v.begin(),v.end()),v.end());int m=v.size();vector<int>bit(m+1,0);vector<int>res(n);for(int i=0;i<n;++i){int p=lower_bound(v.begin(),v.end(),a[i])-v.begin();int s=0;for(int k=p;k>0;k-=k&-k)s+=bit[k];res[i]=s;for(int k=p+1;k<=m;k+=k&-k)bit[k]++;}string out;for(int i=0;i<n;++i){out+=to_string(res[i]);out+=(i+1==n?'\\n':' ');}cout<<out;`,
+  ],
+  gen: (r) => { const n = r.int(1, 9); return n + "\n" + line(r.ints(n, -3, 3)) + "\n"; },
+  brute: `int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;for(int i=0;i<n;++i){int c=0;for(int j=i+1;j<n;++j)if(a[j]<a[i])c++;cout<<c<<(i+1==n?"\\n":" ");}`,
+  slow: [`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;for(int i=0;i<n;++i){int c=0;for(int j=i+1;j<n;++j)if(a[j]<a[i])c++;cout<<c<<(i+1==n?"\\n":" ");}`],
+  big: [
+    { seed: 1, note: "two hundred thousand values: scanning to the right of each is quadratic", code: `n = 150000\nreturn "%d\\n" % n + line(r.ints(n, -10**9, 10**9))` },
+  ],
+});
+
+export default P;
