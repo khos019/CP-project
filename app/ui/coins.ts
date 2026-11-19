@@ -8,7 +8,7 @@
 // as unofficial in the UI, because anything the browser can compute the user
 // can also edit.
 
-import { readScoped, writeScoped, readToken, readStoredUserId, supabaseConfig } from "./session";
+import { readScoped, writeScoped, readStoredUserId, supabaseConfig, ensureFreshToken } from "./session";
 
 export type ShopItem = {
   slug: string; nameUz: string; nameEn: string; descriptionUz: string; descriptionEn: string;
@@ -41,10 +41,16 @@ const ACT_KEY = "algoyol-activity";
 const CLAIM_KEY = "algoyol-coin-claims";
 const DUEL_KEY = "algoyol-counted-duels";
 const today = () => new Date().toISOString().slice(0, 10);
-const rest = (path: string) => {
+/* Every account call goes out with a token that is still valid. These used to
+   read the stored token as-is, so a heartbeat or a finished topic sent after a
+   laptop slept through the token's hour was refused with a 401 — and, being
+   fire-and-forget, simply lost: the browser showed the minutes, the server
+   never had them, and the streak broke on a day the learner had done it all. */
+const rest = async (path: string) => {
   const { url, key } = supabaseConfig();
-  const auth = readToken();
-  if (!url || !key || !auth) return null;
+  if (!url || !key) return null;
+  const auth = await ensureFreshToken();
+  if (!auth) return null;
   return { url: `${url}/rest/v1/${path}`, headers: { apikey: key, Authorization: `Bearer ${auth}`, "content-type": "application/json" } };
 };
 
@@ -84,17 +90,24 @@ export function addLocalActivity(seconds: number, duels = 0, topics = 0, cap = H
 let heartbeatSeconds = 0;
 export function heartbeatMark(): number { return heartbeatSeconds; }
 
-/** One minute of visible time, on both copies. */
+/** One minute of visible time, on both copies. Every ten minutes the recent
+    days are also reconciled, so anything a failed request dropped is put back. */
 export function recordHeartbeat(seconds: number) {
   heartbeatSeconds += seconds;
   addLocalActivity(seconds);
   void pushActivity(seconds);
+  if (heartbeatSeconds % 600 < seconds) void syncActivity();
 }
 
 /** Report one roadmap topic finished today, on both copies. */
 export function recordTopicDone() {
   addLocalActivity(0, 0, 1);
-  void pushActivity(0, 0, 1);
+  void pushActivity(0, 0, 1).then(announceActivity);
+}
+
+/** Tell the header (and anything else showing the streak) to read it again. */
+function announceActivity() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("algoyol-activity"));
 }
 
 /* One duel counts once, and it counts for its LENGTH: half an hour spent in
@@ -125,14 +138,14 @@ export function recordDuelDone(duelId: string, seconds = 0) {
    failure is NOT a reason to fall back — the call may well have landed, and
    record_activity() has no idempotency to save us from paying twice. */
 async function pushDuelActivity(duelId: string, seconds: number): Promise<void> {
-  const r = rest("rpc/record_duel_activity");
+  const r = await rest("rpc/record_duel_activity");
   if (!r) return;                                   // signed out: local copy only
   try {
     const res = await fetch(r.url, {
       method: "POST", headers: r.headers,
       body: JSON.stringify({ p_match: duelId, p_seconds: seconds }),
     });
-    if (res.ok || res.status !== 404) return;
+    if (res.ok || res.status !== 404) { announceActivity(); return; }
   } catch { return; }
 
   await pushActivity(0, 1, 0);
@@ -240,7 +253,7 @@ export type CoinServer =
   | { state: "offline" };     // network, or a server-side failure
 
 export async function fetchBalance(): Promise<CoinServer> {
-  const r = rest("rpc/coin_balance");
+  const r = await rest("rpc/coin_balance");
   if (!r) return { state: "signed-out" };
   try {
     const res = await fetch(r.url, { method: "POST", headers: r.headers, body: "{}" });
@@ -254,7 +267,7 @@ export async function fetchBalance(): Promise<CoinServer> {
 }
 
 export async function fetchStreak(): Promise<number | null> {
-  const r = rest("rpc/qualifying_streak");
+  const r = await rest("rpc/qualifying_streak");
   if (!r) return null;
   try {
     const res = await fetch(r.url, { method: "POST", headers: r.headers, body: "{}" });
@@ -264,8 +277,51 @@ export async function fetchStreak(): Promise<number | null> {
   } catch { return null; }
 }
 
+/* The browser's record of the last week, handed to the server to lift any day
+   that fell short of it (migration 094). The server only ever raises a day,
+   only for days the account was seen on, and within the heartbeat's own
+   ceilings — so this repairs lost requests without granting anything new.
+   Before 094 is applied the RPC is missing and this quietly does nothing. */
+let syncFlight: Promise<boolean> | null = null;
+export function syncActivity(): Promise<boolean> {
+  if (!syncFlight) syncFlight = runSync().finally(() => { syncFlight = null; });
+  return syncFlight;
+}
+async function runSync(): Promise<boolean> {
+  const all = readActivity();
+  const cutoff = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
+  const days = Object.values(all)
+    .filter(a => a && a.day >= cutoff && (a.activeSeconds > 0 || a.duels > 0 || (a.topics || 0) > 0))
+    .map(a => ({ day: a.day, seconds: a.activeSeconds, duels: a.duels, topics: a.topics || 0 }));
+  if (!days.length) return false;
+  const r = await rest("rpc/sync_activity");
+  if (!r) return false;
+  try {
+    const res = await fetch(r.url, { method: "POST", headers: r.headers, body: JSON.stringify({ p_days: days }) });
+    if (res.ok) announceActivity();
+    return res.ok;
+  } catch { return false; }
+}
+
+/** Today as the server will judge it, plus the streak — null before migration 094. */
+export type ServerToday = { day: string; activeSeconds: number; duels: number; topics: number; streak: number };
+export async function fetchToday(): Promise<ServerToday | null> {
+  const r = await rest("rpc/my_activity_today");
+  if (!r) return null;
+  try {
+    const res = await fetch(r.url, { method: "POST", headers: r.headers, body: "{}" });
+    if (!res.ok) return null;
+    const v = await res.json() as Record<string, unknown>;
+    if (!v || typeof v.day !== "string") return null;
+    return {
+      day: v.day, activeSeconds: Number(v.active_seconds) || 0, duels: Number(v.duels) || 0,
+      topics: Number(v.topics) || 0, streak: Number(v.streak) || 0,
+    };
+  } catch { return null; }
+}
+
 export async function pushActivity(seconds: number, duels = 0, topics = 0): Promise<boolean> {
-  const r = rest("rpc/record_activity");
+  const r = await rest("rpc/record_activity");
   if (!r) return false;
   try {
     const res = await fetch(r.url, { method: "POST", headers: r.headers, body: JSON.stringify({ p_seconds: seconds, p_duels: duels, p_topics: topics }) });
@@ -274,7 +330,7 @@ export async function pushActivity(seconds: number, duels = 0, topics = 0): Prom
 }
 
 export async function claimServer(): Promise<number | null> {
-  const r = rest("rpc/claim_streak_coins");
+  const r = await rest("rpc/claim_streak_coins");
   if (!r) return null;
   try {
     const res = await fetch(r.url, { method: "POST", headers: r.headers, body: "{}" });
@@ -302,7 +358,7 @@ export async function fetchShopItems(): Promise<ShopItem[] | null> {
 }
 
 export async function purchase(slug: string, telegram: string): Promise<{ ok: boolean; error?: string }> {
-  const r = rest("rpc/purchase_item");
+  const r = await rest("rpc/purchase_item");
   if (!r) return { ok: false, error: "offline" };
   try {
     const res = await fetch(r.url, { method: "POST", headers: r.headers, body: JSON.stringify({ p_slug: slug, p_telegram: telegram }) });
@@ -322,7 +378,7 @@ export async function purchase(slug: string, telegram: string): Promise<{ ok: bo
 export async function fetchOrders(): Promise<Order[] | null> {
   const me = readStoredUserId();
   if (!me) return null;
-  const r = rest(`shop_orders?select=id,cost_coins,status,created_at,shop_items(slug)&user_id=eq.${me}&order=created_at.desc`);
+  const r = await rest(`shop_orders?select=id,cost_coins,status,created_at,shop_items(slug)&user_id=eq.${me}&order=created_at.desc`);
   if (!r) return null;
   try {
     const res = await fetch(r.url, { headers: r.headers });
@@ -339,7 +395,7 @@ export async function fetchOrders(): Promise<Order[] | null> {
 /* The queue staff work from. Pending first, because that is the whole job:
    everything below the first fulfilled row is history. */
 export async function fetchAllOrders(limit = 100): Promise<StaffOrder[] | null> {
-  const r = rest(`shop_orders?select=id,user_id,cost_coins,status,created_at,telegram_username,shop_items(slug),profiles!shop_orders_user_id_fkey(username,display_name)&order=created_at.desc&limit=${limit}`);
+  const r = await rest(`shop_orders?select=id,user_id,cost_coins,status,created_at,telegram_username,shop_items(slug),profiles!shop_orders_user_id_fkey(username,display_name)&order=created_at.desc&limit=${limit}`);
   if (!r) return null;
   try {
     const res = await fetch(r.url, { headers: r.headers });
@@ -361,7 +417,7 @@ export async function fetchAllOrders(limit = 100): Promise<StaffOrder[] | null> 
 
 /** Mark an order delivered. The role check lives in the function, not here. */
 export async function fulfilOrder(id: string, note?: string): Promise<boolean> {
-  const r = rest("rpc/fulfil_order");
+  const r = await rest("rpc/fulfil_order");
   if (!r) return false;
   try {
     const res = await fetch(r.url, { method: "POST", headers: r.headers, body: JSON.stringify({ p_order: id, p_note: note || null }) });

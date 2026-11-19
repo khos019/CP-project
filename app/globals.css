@@ -1581,9 +1581,14 @@ body{background:var(--bg);min-height:calc(100 * var(--vh))}
 .streak{
  display:inline-flex;align-items:center;gap:5px;
  padding:5px 10px;border-radius:var(--r-full);
- background:var(--orange-wash);color:var(--orange);
+ background:var(--orange-wash);color:var(--orange);border:1px solid transparent;
  font-size:var(--t-sm);font-weight:600;font-variant-numeric:tabular-nums;
+ text-decoration:none;transition:border-color var(--dur-fast) var(--ease);
 }
+.streak:hover{border-color:var(--orange)}
+/* Bugun hali hisoblanmagan seriya: olov xira, chegara uzuq — "xavf ostida". */
+.streak.pending{background:transparent;border:1px dashed var(--orange)}
+.streak.pending>span{filter:grayscale(.7);opacity:.75}
 .icon-link{
  position:relative;display:grid;place-items:center;width:34px;height:34px;
  border-radius:var(--r-sm);color:var(--muted);font-size:15px;
@@ -1677,7 +1682,8 @@ body{background:var(--bg);min-height:calc(100 * var(--vh))}
 }
 @media(max-width:600px){
  .topbar{gap:var(--s4);padding:0 var(--s4)}
- .streak,.lang{display:none}
+ .lang{display:none}
+ .streak{padding:4px 8px;font-size:var(--t-xs)}
  /* On a phone the language switch keeps only its flag. */
  .lang-btn>span,.lang-chev{display:none}
  .lang-btn{padding:6px}
@@ -3370,6 +3376,14 @@ a.editor-escape:hover{color:var(--ink);border-color:var(--line-strong);backgroun
  transition:width var(--dur-slow) var(--ease)}
 .day-stat.met{border-color:var(--green)}
 .day-stat.met .day-bar i{background:var(--green)}
+.day-hint{
+ display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px var(--s3);
+ margin:var(--s3) 0 0;padding:var(--s2) var(--s3);border-radius:var(--r-md);
+ background:var(--orange-wash);font-size:var(--t-xs);color:var(--muted);
+}
+.day-hint b{color:var(--orange);font-weight:600;font-size:var(--t-sm)}
+.day-hint.done{background:var(--inset)}
+.day-hint.done b{color:var(--green)}
 
 .ladder-foot{
  display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s4);

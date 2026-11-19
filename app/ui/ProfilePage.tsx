@@ -8,6 +8,7 @@ import { loadMastery, loadMasteryLog, loadDuelHistory, masteryLabel, MASTERY_CON
 import { emptyProgress, loadProgress, type Progress } from "./progress";
 import { uploadAvatar, avatarStorageReady } from "./avatar";
 import { hasExtendedProfile, updateProfile, type Profile } from "./session";
+import { fetchStreak, localStreak } from "./coins";
 import { PublicProfile, type ProfileSection } from "./PublicProfile";
 
 type Lang = "uz" | "en";
@@ -91,6 +92,20 @@ export function ProfilePage({
   const [log, setLog] = useState<ReturnType<typeof loadMasteryLog>>([]);
   const [duels, setDuels] = useState<ReturnType<typeof loadDuelHistory>>([]);
   const [showAllTopics, setShowAllTopics] = useState(false);
+  /* The same streak the header's 🔥 and the shop count. This tile used to run
+     its own count — any learning event, by this browser's clock — so a learner
+     could read two different streaks on two screens and conclude one broke. */
+  const [dayStreak, setDayStreak] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () => {
+      setDayStreak((n) => n ?? localStreak());
+      void fetchStreak().then((n) => { if (live && n !== null) setDayStreak(n); });
+    };
+    read();
+    window.addEventListener("algoyol-activity", read);
+    return () => { live = false; window.removeEventListener("algoyol-activity", read); };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -124,19 +139,8 @@ export function ProfilePage({
       (acc, d) => ({ ...acc, [d.outcome]: acc[d.outcome] + 1 }),
       { win: 0, loss: 0, draw: 0 } as Record<"win" | "loss" | "draw", number>,
     );
-    const days = new Set(log.map((e) => new Date(e.at).toDateString()));
-    let streak = 0;
-    for (let i = 0; ; i++) {
-      const day = new Date();
-      day.setDate(day.getDate() - i);
-      if (!days.has(day.toDateString())) {
-        if (i === 0) continue; // today may simply not have started yet
-        break;
-      }
-      streak++;
-    }
-    return { totalUnits: allUnits.length, unitsDone, started, masteredTopics, solved, record, streak };
-  }, [progress, mastery, duels, log]);
+    return { totalUnits: allUnits.length, unitsDone, started, masteredTopics, solved, record };
+  }, [progress, mastery, duels]);
 
   const rankedTopics = useMemo(
     () =>
@@ -209,7 +213,7 @@ export function ProfilePage({
         <Stat label={t.units} value={`${stats.unitsDone}`} sub={`/ ${stats.totalUnits}`} />
         <Stat label={t.topics} value={String(stats.started)} sub={`/ ${roadmapCatalog.length}`} />
         <Stat label={t.mastered} value={String(stats.masteredTopics)} />
-        <Stat label={t.streak} value={String(stats.streak)} />
+        <Stat label={t.streak} value={dayStreak === null ? "—" : String(dayStreak)} />
       </div>
       <div className="pf-grid">
         <section className="panel">

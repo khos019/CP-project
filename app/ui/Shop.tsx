@@ -6,9 +6,9 @@ import { EmptyState } from "./kit";
 import { GiftArtwork, ART_CREDIT, ART_CREDIT_EN } from "./gift-art";
 import {
   COIN_RULES, DAY_DUELS_REQUIRED, DAY_SECONDS_REQUIRED, DAY_TOPICS_REQUIRED, FALLBACK_ITEMS, TOTAL_LADDER_COINS,
-  claimLocal, claimServer, coinsForStreak, ladderDay, fetchAllOrders, fetchBalance, fetchOrders, fetchShopItems, fetchStreak,
+  claimLocal, claimServer, coinsForStreak, ladderDay, fetchAllOrders, fetchBalance, fetchOrders, fetchShopItems, fetchStreak, fetchToday, syncActivity,
   localBalance, localStreak, nextMilestone, purchase, readActivity,
-  type CoinServer, type Order, type ShopItem,
+  type CoinServer, type Order, type ServerToday, type ShopItem,
 } from "./coins";
 import { can } from "./permissions";
 import type { Role } from "./AlgoYolApp";
@@ -34,6 +34,8 @@ const T = {
     statusPending: "Kutilmoqda", statusFulfilled: "Yuborildi", statusCancelled: "Bekor qilindi",
     queue: "Sovg‘a buyurtmalari", queueOpen: "Ochish",
     queueNone: "Kutilayotgan buyurtma yo‘q.", queueWaiting: (n: number) => `${n} ta buyurtma kutilmoqda.`,
+    dayDone: "Bugungi kun hisoblandi ✓", dayLeft: "Bugun qoldi:",
+    reset: (h: number, m: number) => `Kun Toshkent vaqti bilan 05:00 da yangilanadi — ${h} soat ${m} daqiqa qoldi.`,
   },
   en: {
     title: "Shop centre", sub: "Earn coins for staying active, then trade them for a Telegram gift.",
@@ -53,6 +55,8 @@ const T = {
     statusPending: "Pending", statusFulfilled: "Sent", statusCancelled: "Cancelled",
     queue: "Gift orders", queueOpen: "Open",
     queueNone: "No orders waiting.", queueWaiting: (n: number) => `${n} order${n === 1 ? "" : "s"} waiting.`,
+    dayDone: "Today counts ✓", dayLeft: "Still to do today:",
+    reset: (h: number, m: number) => `The day turns over at 00:00 UTC (05:00 Tashkent) — ${h} h ${m} min left.`,
   },
 };
 
@@ -78,11 +82,25 @@ export function Shop({ lang, signed, authLoading, role = "user", onOrders }: { l
   const [telegram, setTelegram] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  /* Today's checklist as the server will judge it. It used to be drawn from
+     this browser alone, so a learner could see every bar full while the
+     server — which decides the streak — had a duel or a topic fewer. */
+  const [today, setToday] = useState<ServerToday | null>(null);
+  // The clock for "time left today", ticking once a minute; 0 until mounted.
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = window.setTimeout(tick, 0);
+    const every = window.setInterval(tick, 60_000);
+    return () => { window.clearTimeout(id); window.clearInterval(every); };
+  }, []);
 
   const refresh = async () => {
-    const [remoteBalance, remoteStreak, remoteItems, remoteOrders] = await Promise.all([
-      fetchBalance(), fetchStreak(), fetchShopItems(), fetchOrders(),
+    if (signed) await syncActivity();
+    const [remoteBalance, remoteStreak, remoteItems, remoteOrders, remoteToday] = await Promise.all([
+      fetchBalance(), fetchStreak(), fetchShopItems(), fetchOrders(), signed ? fetchToday() : Promise.resolve(null),
     ]);
+    setToday(remoteToday);
     const online = remoteBalance.state === "online";
     setServer(online);
     if (remoteBalance.state !== "online") setOffline(remoteBalance.state);
@@ -107,7 +125,12 @@ export function Shop({ lang, signed, authLoading, role = "user", onOrders }: { l
   }, [signed, staff]);
 
   const sameDescription = items.length > 1 && items.every(i => i.descriptionUz === items[0].descriptionUz);
-  const act = readActivity()[new Date().toISOString().slice(0, 10)] || { activeSeconds: 0, duels: 0, topics: 0 };
+  const local = readActivity()[new Date().toISOString().slice(0, 10)] || { activeSeconds: 0, duels: 0, topics: 0 };
+  // The server copy, once it answers, may hold more (another device) or —
+  // for a request still in flight — less; the larger is what will count.
+  const act = today && today.day === new Date().toISOString().slice(0, 10)
+    ? { activeSeconds: Math.max(today.activeSeconds, local.activeSeconds), duels: Math.max(today.duels, local.duels), topics: Math.max(today.topics, local.topics || 0) }
+    : local;
   const upcoming = nextMilestone(streak);
   // The ladder repeats every LADDER_CYCLE days; draw the round this streak is on.
   const round = ladderDay(streak);
@@ -216,6 +239,24 @@ export function Shop({ lang, signed, authLoading, role = "user", onOrders }: { l
               </div>
             ))}
           </div>
+
+          {/* Nima qolganini so'z bilan ham aytamiz va kun qachon yopilishini
+              ko'rsatamiz: server kunni UTC bo'yicha hisoblaydi, ya'ni
+              Toshkentda yarim tunda emas, ertalab 05:00 da. */}
+          {signed && (() => {
+            const missing = [
+              act.activeSeconds < DAY_SECONDS_REQUIRED && `${Math.ceil((DAY_SECONDS_REQUIRED - act.activeSeconds) / 60)} ${t.minutes}`,
+              act.duels < DAY_DUELS_REQUIRED && `${DAY_DUELS_REQUIRED - act.duels} ${t.duels}`,
+              (act.topics || 0) < DAY_TOPICS_REQUIRED && `${DAY_TOPICS_REQUIRED - (act.topics || 0)} ${t.topics}`,
+            ].filter(Boolean) as string[];
+            const left = 86400 - Math.floor((now / 1000) % 86400);
+            return (
+              <p className={`day-hint ${missing.length ? "" : "done"}`}>
+                <b>{missing.length ? `${t.dayLeft} ${missing.join(" · ")}` : t.dayDone}</b>
+                {now > 0 && <span>{t.reset(Math.floor(left / 3600), Math.floor((left % 3600) / 60))}</span>}
+              </p>
+            );
+          })()}
 
           <div className="ladder-foot">
             {upcoming

@@ -11,7 +11,7 @@ import { tr } from "./i18n";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 import { ADSTERRA, adOn } from "./ads/config";
-import { fetchBalance, fetchStreak, localBalance, localStreak } from "./coins";
+import { DAY_DUELS_REQUIRED, DAY_SECONDS_REQUIRED, DAY_TOPICS_REQUIRED, fetchBalance, fetchStreak, fetchToday, localBalance, localStreak, syncActivity } from "./coins";
 import { useContestPulse, span, windowOf, type ContestPulse } from "./contest-data";
 
 /* The chrome around every screen: header, mobile tab bar, footer.
@@ -90,8 +90,22 @@ type Nav = (view: string) => void;
 function useLearnerStats(signed: boolean) {
   const [coins, setCoins] = useState<number | null>(null);
   const [streak, setStreak] = useState<number | null>(null);
+  // Whether today already counts: a streak that is still waiting on today is
+  // drawn differently, so nobody finds out at midnight that it was at risk.
+  const [todayDone, setTodayDone] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
+    /* A finished duel or topic changes the streak mid-session; the header used
+       to keep the number it read on sign-in until the next full reload. */
+    const read = async () => {
+      const [balance, today] = await Promise.all([fetchBalance(), fetchToday()]);
+      const days = today ? today.streak : await fetchStreak();
+      if (!live) return;
+      if (balance.state === "online") setCoins(balance.balance);
+      if (days !== null) setStreak(days);
+      setTodayDone(today ? today.activeSeconds >= DAY_SECONDS_REQUIRED && today.duels >= DAY_DUELS_REQUIRED
+        && today.topics >= DAY_TOPICS_REQUIRED : null);
+    };
     /* localStorage is not readable while this renders on the server, so the
        local seed happens here rather than in a state initialiser — reading it
        during render would hand the client a different first paint than the
@@ -100,14 +114,14 @@ function useLearnerStats(signed: boolean) {
       if (!signed) { if (live) { setCoins(null); setStreak(null); } return; }
       setCoins(localBalance());
       setStreak(localStreak());
-      const [balance, days] = await Promise.all([fetchBalance(), fetchStreak()]);
-      if (!live) return;
-      if (balance.state === "online") setCoins(balance.balance);
-      if (days !== null) setStreak(days);
+      // Put back anything a failed request dropped, then read the streak.
+      if (!(await syncActivity())) await read();
     })();
-    return () => { live = false; };
+    const onActivity = () => { if (signed) void read(); };
+    window.addEventListener("algoyol-activity", onActivity);
+    return () => { live = false; window.removeEventListener("algoyol-activity", onActivity); };
   }, [signed]);
-  return { coins, streak };
+  return { coins, streak, todayDone };
 }
 
 /* Flags are drawn rather than emoji: Windows renders 🇺🇿 as the letters "UZ". */
@@ -189,7 +203,7 @@ export function SiteHeader({
   const uz = lang === "uz";
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const { coins, streak } = useLearnerStats(signed);
+  const { coins, streak, todayDone } = useLearnerStats(signed);
   const { pulse, now } = useContestPulse();
 
   /* A dropdown that outlives the click that should have closed it is the most
@@ -246,9 +260,16 @@ export function SiteHeader({
         <LangMenu lang={lang} setLang={setLang} />
 
         {signed && streak !== null && streak > 0 && (
-          <span className="streak" title={uz ? `${streak} kunlik seriya` : `${streak}-day streak`}>
+          <a
+            href="/shop"
+            className={todayDone === false ? "streak pending" : "streak"}
+            title={todayDone === false
+              ? (uz ? `${streak} kunlik seriya — bugungi shartlar hali bajarilmagan` : `${streak}-day streak — today's tasks are not done yet`)
+              : (uz ? `${streak} kunlik seriya` : `${streak}-day streak`)}
+            onClick={linkTo(() => go("shop"))}
+          >
             <span aria-hidden>🔥</span>{streak}
-          </span>
+          </a>
         )}
 
         {signed && bell}
