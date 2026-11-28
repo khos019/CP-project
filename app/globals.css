@@ -5272,6 +5272,9 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .cxe-danger-btn:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .cxe-problem-head{display:flex;align-items:center;gap:var(--s4)}
 .cxe-big-idx{--pc:var(--green);flex:none;width:56px;height:56px;display:grid;place-items:center;border-radius:16px;font-family:var(--font-display);font-size:1.6rem;font-weight:700;color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc) 35%,transparent)}
+.cxe .cxe-idx-input{width:56px;height:56px;border-radius:16px;font-family:var(--font-display);font-size:1.6rem;font-weight:700;color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,var(--surface));padding:0;border:0;text-align:center;text-transform:uppercase;cursor:text}
+.cxe .cxe-idx-input:focus{outline:2px solid var(--pc);outline-offset:2px}
+.cxe .cxe-idx-input:disabled{cursor:default;opacity:1}
 .cxe-problem-title{flex:1;display:grid;gap:4px;min-width:0}
 .cxe .cxe-title-input{font-family:var(--font-display);font-size:1.35rem;font-weight:650;background:transparent;border-color:transparent;padding:6px 8px}
 .cxe .cxe-subtitle-input{font-size:13.5px;background:transparent;border-color:transparent;padding:4px 8px;color:var(--muted)}

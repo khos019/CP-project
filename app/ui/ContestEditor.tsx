@@ -50,6 +50,37 @@ type Loaded = {
 };
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/* A problem's label is a letter, or a letter and a digit for the easy and
+   hard versions of one problem (E1, E2). 095 lets the database store them. */
+export const LABEL = /^[A-Z][1-9]?$/;
+
+/* Letters follow the order. Versions of one problem (E1, E2 next to each
+   other) stay one group: they share the group's letter and are numbered
+   inside it, and a group left with one problem becomes a plain letter again.
+   A problem that changes label carries its tests to the new slot, so they
+   are resent. */
+export function relabel<P extends { idx: string; origIdx: string | null; testsDirty: boolean }>(list: P[]): P[] {
+  const groups: P[][] = [];
+  list.forEach((p, i) => {
+    const prev = list[i - 1];
+    const joins = prev && p.idx.length > 1 && prev.idx.length > 1 && p.idx[0] === prev.idx[0];
+    if (joins) groups[groups.length - 1].push(p); else groups.push([p]);
+  });
+  return groups.flatMap((g, gi) => g.map((p, k) => {
+    const idx = LETTERS[gi] + (g.length > 1 ? String(k + 1) : "");
+    return { ...p, idx, testsDirty: p.testsDirty || p.origIdx !== idx };
+  }));
+}
+
+/* The label a new problem gets: after E1 comes E2, after E comes F. Null
+   once nothing is left (Z, or E9). */
+export function nextLabel(labels: string[]): string | null {
+  const last = labels[labels.length - 1];
+  if (!last) return "A";
+  if (last.length > 1) return Number(last[1]) < 9 ? last[0] + (Number(last[1]) + 1) : null;
+  const i = LETTERS.indexOf(last[0]);
+  return i >= 0 && i < 25 ? LETTERS[i + 1] : null;
+}
 let nextKey = 1;
 const blankProblem = (idx: string): Problem => ({
   key: nextKey++, origIdx: null, idx, title_uz: "", title_en: "", rating: 800,
@@ -226,15 +257,11 @@ export function ContestEditor({ lang, slug, isOwner, onDone, onCancel, onDeleted
   const setProblem = (i: number, patch: Partial<Problem>) => setDraft((d) => d && ({
     ...d, problems: d.problems.map((p, j) => (j === i ? { ...p, ...patch } : p)),
   }));
-  // Letters follow the order; a problem that changes letter carries its tests
-  // to the new slot, so they are resent.
-  const relabel = (list: Problem[]) => list.map((p, i) => {
-    const idx = LETTERS[i];
-    return { ...p, idx, testsDirty: p.testsDirty || p.origIdx !== idx };
-  });
+  const labels = draft.problems.map((p) => p.idx);
   const addProblem = () => {
-    if (draft.problems.length >= 26) return;
-    set({ problems: [...draft.problems, blankProblem(LETTERS[draft.problems.length])] });
+    const idx = nextLabel(labels);
+    if (draft.problems.length >= 26 || !idx) return;
+    set({ problems: [...draft.problems, blankProblem(idx)] });
     setSection(draft.problems.length);
   };
   const removeProblem = (i: number) => {
@@ -252,7 +279,9 @@ export function ContestEditor({ lang, slug, isOwner, onDone, onCancel, onDeleted
     const have = draft.problems.length;
     if (want === have) return;
     if (want > have) {
-      set({ problems: [...draft.problems, ...Array.from({ length: want - have }, (_, k) => blankProblem(LETTERS[have + k]))] });
+      const grown = [...draft.problems];
+      for (let idx = nextLabel(labels); grown.length < want && idx; idx = nextLabel(grown.map((p) => p.idx))) grown.push(blankProblem(idx));
+      set({ problems: grown });
       return;
     }
     const cut = draft.problems.slice(want);
@@ -277,7 +306,7 @@ export function ContestEditor({ lang, slug, isOwner, onDone, onCancel, onDeleted
     const code = error.split(":")[0];
     // no_problems comes from 065's version of the function; 066 lifts it.
     if (code === "no_problems" || (code === "not_migrated" && archive)) { setMessage({ tone: "bad", text: tr(lang, "contests.ed_err_need_066") }); return; }
-    const known = ["slug_taken", "bad_slug", "bad_title", "problem_has_submissions", "not_migrated", "bad_problem_title", "not_authenticated"];
+    const known = ["slug_taken", "bad_slug", "bad_title", "problem_has_submissions", "not_migrated", "bad_problem_title", "not_authenticated", "bad_idx"];
     setMessage({ tone: "bad", text: known.includes(code) ? tr(lang, `contests.ed_err_${code}`) : tr(lang, "contests.ed_err_generic", { e: error }) });
   };
 
@@ -395,6 +424,9 @@ function validate(d: Draft, lang: Lang): Issue[] {
   if (!(d.duration >= 30 && d.duration <= 600)) round(t("duration"));
   if (!(d.penalty >= 0 && d.penalty <= 60)) round(t("penalty"));
   for (const p of d.problems) {
+    // The label is the problem's key in the round, so a bad or repeated one blocks.
+    if (!LABEL.test(p.idx)) out.push({ where: p.idx, text: t("p_label"), block: true });
+    else if (d.problems.filter((q) => q.idx === p.idx).length > 1) out.push({ where: p.idx, text: t("p_label_taken", { idx: p.idx }), block: true });
     // The database refuses these limits, so they do block.
     if (!(p.time_limit_ms >= 250 && p.time_limit_ms <= 10000)) out.push({ where: p.idx, text: t("p_tl"), block: true });
     if (!(p.memory_mb >= 16 && p.memory_mb <= 1024)) out.push({ where: p.idx, text: t("p_ml"), block: true });
@@ -455,7 +487,7 @@ function RoundSettings({ lang, draft, set, slugTouched, onSlugTouched, canDelete
       </Field>
       {!archive && <Field label={tr(lang, "contests.ed_problem_count")} hint={tr(lang, "contests.ed_problem_count_hint")}>
         <span className="cxe-unit"><input type="number" min={0} max={26} value={draft.problems.length}
-          onChange={(e) => onProblemCount(Number(e.target.value))} /><em>{draft.problems.length ? `A–${LETTERS[draft.problems.length - 1]}` : "—"}</em></span>
+          onChange={(e) => onProblemCount(Number(e.target.value))} /><em>{draft.problems.length ? `A–${draft.problems[draft.problems.length - 1].idx}` : "—"}</em></span>
       </Field>}
       <Field label={tr(lang, "contests.ed_visibility")}>
         <span className="cxe-toggle">
@@ -495,7 +527,11 @@ function ProblemEditor({ lang, p, count, index, set, onMove, onRemove }: {
   ];
   return <div className="cxe-card">
     <header className="cxe-card-head cxe-problem-head">
-      <span className="cxe-big-idx" style={{ ["--pc" as string]: ratingColor(p.rating) }}>{p.idx}</span>
+      {/* The label is typed over: E becomes E1, and the next problem added is E2.
+          Not once it has submissions — they are filed under the old label. */}
+      <input className="cxe-big-idx cxe-idx-input" style={{ ["--pc" as string]: ratingColor(p.rating) }} value={p.idx} maxLength={2}
+        disabled={p.entries > 0} aria-label={tr(lang, "contests.ed_label")} title={tr(lang, p.entries > 0 ? "contests.ed_label_locked" : "contests.ed_label_hint")}
+        onChange={(e) => { const idx = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); set({ idx, testsDirty: p.testsDirty || p.origIdx !== idx }); }} />
       <div className="cxe-problem-title">
         <input className="cxe-title-input" value={p.title_uz} maxLength={120} placeholder={tr(lang, "contests.ed_problem_title")} onChange={(e) => set({ title_uz: e.target.value })} />
         <input className="cxe-subtitle-input" value={p.title_en} maxLength={120} placeholder={tr(lang, "contests.ed_problem_title_en")} onChange={(e) => set({ title_en: e.target.value })} />
