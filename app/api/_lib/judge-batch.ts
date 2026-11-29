@@ -80,7 +80,7 @@ const DESCRIPTIONS: Record<number, string> = {
 
 /* Python 3.8 is what the sandbox has (it is language 71's interpreter), so the
    runner is written for it: no walrus-free guarantees needed beyond 3.8. */
-const RUNNER = String.raw`import hashlib, hmac, json, os, resource, signal, sys
+const RUNNER = String.raw`import hashlib, hmac, json, os, resource, signal, sys, threading
 
 WS = b" \t\n\v\f\r\x00"
 def strip(b):
@@ -137,6 +137,22 @@ def sweep():
 grouped = bool(job.get("grouped"))
 dead = set()
 
+# This process may not write a file larger than the job's max_file_size
+# (4 MB on a stock Judge0), and writing t.in past it killed the runner with
+# SIGXFSZ: Raund #2's E1 has a 5.4 MB input, so every submission that reached
+# test 11 fell back to per-test judging (2026-11-29). An input that does not
+# fit is handed to the program through a pipe instead; a pipe has no size cap.
+FCAP = resource.getrlimit(resource.RLIMIT_FSIZE)[0]
+def feed(fd, data):
+    try:
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view[:1 << 20]):]
+    except OSError:
+        pass  # the program stopped reading (exited, or was killed)
+    finally:
+        os.close(fd)
+
 for index, test in enumerate(job["tests"]):
     if grouped and test.get("g") in dead:
         emit(i=index, s=0, t=0, m=0, e="")
@@ -145,13 +161,21 @@ for index, test in enumerate(job["tests"]):
     # (GEN_PRELUDE, prepended to this file). Building it before the fork keeps
     # its cost off the program's clock.
     data = build(test["gen"], test["seed"]).encode("utf-8") if "gen" in test else test["in"].encode("utf-8")
-    with open("t.in", "wb") as f:
-        f.write(data)
-    data = None
+    piped = FCAP != resource.RLIM_INFINITY and len(data) >= FCAP - 65536
+    if piped:
+        pr, pw = os.pipe()
+    else:
+        with open("t.in", "wb") as f:
+            f.write(data)
+        data = None
     pid = os.fork()
     if pid == 0:
         try:
-            fin = os.open("t.in", os.O_RDONLY)
+            if piped:
+                os.close(pw)
+                fin = pr
+            else:
+                fin = os.open("t.in", os.O_RDONLY)
             fout = os.open("t.out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             ferr = os.open("t.err", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             os.dup2(fin, 0); os.dup2(fout, 1); os.dup2(ferr, 2)
@@ -168,11 +192,19 @@ for index, test in enumerate(job["tests"]):
             os.execve(cmd[0], cmd, env)
         finally:
             os._exit(127)
+    feeder = None
+    if piped:
+        os.close(pr)
+        feeder = threading.Thread(target=feed, args=(pw, data), daemon=True)
+        feeder.start()
+        data = None
     state["pid"], state["walled"] = pid, False
     signal.setitimer(signal.ITIMER_REAL, wall)
     _, raw, usage = os.wait4(pid, 0)
     signal.setitimer(signal.ITIMER_REAL, 0)
     state["pid"] = 0
+    if feeder:
+        feeder.join(5)
     sweep()
 
     used = usage.ru_utime + usage.ru_stime
