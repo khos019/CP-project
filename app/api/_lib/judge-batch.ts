@@ -316,131 +316,55 @@ export function buildBatchSubmission(
    submission parsed them, wrote them into the job's stdin with
    JSON.stringify, wrote that stdin into the request with JSON.stringify
    again (escaping it a second time) and encoded the result as UTF-8: four
-   copies of 7-10 MB each, per submission. In the 2026-11-29 load tests a
-   burst of big submissions went over the Worker's memory limit ("Worker
-   exceeded resource limits", 1102), and every other request on that
-   isolate, the home page included, failed with it.
+   copies of 7-10 MB each, per submission. A burst of B submissions in the
+   2026-11-29 load test went over the Worker's memory limit ("Worker
+   exceeded resource limits", 1102), and every other request on that isolate,
+   the home page included, failed with it.
 
    So the tests are turned once per problem into the exact bytes they occupy
    in the request body: the stdin's "tests" array, escaped as a JSON string,
-   UTF-8 encoded, one chunk per test (so preparing them never holds the
-   whole array as one string either). A submission streams its small head,
-   those bytes and its small tail to Judge0 (bodyFrom); the bytes come from
-   wherever the caller keeps them (open), usually straight out of the Cache
-   API, and are never parsed or copied per submission. */
-export type TestBytes = Uint8Array[] | ReadableStream<Uint8Array>;
-export type PreparedTests = {
-  count: number;
-  /** Total bytes of the escaped tests array. */
-  length: number;
-  /** The bytes, fresh for each call (a stream is read once). Null if gone. */
-  open: () => Promise<TestBytes | null>;
-};
+   UTF-8 encoded. A submission builds its small head and tail around those
+   bytes in a Blob, and the tests are never parsed or copied as strings. */
+export type PreparedTests = { count: number; escaped: Uint8Array };
 type PlainTest = { stdin: string; expected_output: string };
 
 const escapeJson = (s: string) => JSON.stringify(s).slice(1, -1);
 
-/** The escaped tests array as chunks, one per test. */
-export function prepareChunks(tests: ReadonlyArray<PlainTest>): Uint8Array[] {
-  const enc = new TextEncoder();
-  const chunks: Uint8Array[] = [];
-  tests.forEach((t, i) => {
-    // The same shape buildBatchSubmission writes for a stored test.
-    const item = JSON.stringify({ in: t.stdin, out: t.expected_output });
-    chunks.push(enc.encode((i ? "," : "[") + escapeJson(item) + (i === tests.length - 1 ? "]" : "")));
-  });
-  if (!tests.length) chunks.push(enc.encode("[]"));
-  return chunks;
-}
-
-/** Prepared tests held in memory (tests, and callers without a cache). */
 export function prepareTests(tests: ReadonlyArray<PlainTest>): PreparedTests {
-  const chunks = prepareChunks(tests);
-  return { count: tests.length, length: chunks.reduce((n, c) => n + c.length, 0), open: async () => chunks };
-}
-
-async function collect(bytes: TestBytes): Promise<Uint8Array[]> {
-  if (Array.isArray(bytes)) return bytes;
-  const out: Uint8Array[] = [];
-  const reader = bytes.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return out;
-    out.push(value);
-  }
+  // The same shape buildBatchSubmission writes for a stored test.
+  const inner = JSON.stringify(tests.map((t) => ({ in: t.stdin, out: t.expected_output })));
+  return { count: tests.length, escaped: new TextEncoder().encode(escapeJson(inner)) };
 }
 
 /** The tests back as objects, for the rare per-test fallback. */
-export async function unprepareTests(p: PreparedTests): Promise<PlainTest[]> {
-  const bytes = await p.open();
-  if (!bytes) throw new Error("prepared tests are no longer available");
-  const dec = new TextDecoder();
-  let text = "";
-  for (const c of await collect(bytes)) text += dec.decode(c, { stream: true });
-  text += dec.decode();
-  const inner = JSON.parse(`"${text}"`) as string;
+export function unprepareTests(p: PreparedTests): PlainTest[] {
+  const inner = JSON.parse(`"${new TextDecoder().decode(p.escaped)}"`) as string;
   return (JSON.parse(inner) as { in: string; out: string }[]).map((t) => ({ stdin: t.in, expected_output: t.out }));
 }
 
-export type BodyParts = { head: Uint8Array; tests: PreparedTests; tail: Uint8Array; length: number };
-
-/** A fresh request body (call once per attempt: a stream is sent once). On
- *  Workers it is a FixedLengthStream, so the request carries a
- *  Content-Length and the tests pass through without being buffered;
- *  elsewhere (Node, tests) a Blob. */
-export async function bodyFrom(body: BodyParts): Promise<BodyInit> {
-  const bytes = await body.tests.open();
-  if (!bytes) throw new Error("prepared tests are no longer available");
-  type Fls = new (length: number) => { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
-  const FixedLength = (globalThis as unknown as { FixedLengthStream?: Fls }).FixedLengthStream;
-  if (typeof FixedLength !== "function") {
-    return new Blob([body.head, ...(await collect(bytes)), body.tail] as BlobPart[], { type: "application/json" });
-  }
-  const { readable, writable } = new FixedLength(body.length);
-  const writer = writable.getWriter();
-  void (async () => {
-    try {
-      await writer.write(body.head);
-      if (Array.isArray(bytes)) {
-        for (const c of bytes) await writer.write(c);
-      } else {
-        const reader = bytes.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          await writer.write(value);
-        }
-      }
-      await writer.write(body.tail);
-      await writer.close();
-    } catch (error) {
-      await writer.abort(error).catch(() => {});
-    }
-  })();
-  return readable;
-}
-
-/** The layout of POST /submissions/batch for one multi-file job over prepared
+/** The body of POST /submissions/batch for one multi-file job over prepared
  *  tests: byte for byte what JSON.stringify({ submissions: [job] }) gives for
  *  buildBatchSubmission(..., tests, ...). */
 export function preparedBatchBody(
   language: BatchLanguage, sourceCode: string, prepared: PreparedTests, limits: BatchLimits, key: string,
-): BodyParts {
+): Blob {
   const job = buildBatchSubmission(language, sourceCode, [], limits, key);
   const empty = '"tests":[]';
   const cut = job.stdin.lastIndexOf(empty);
   if (cut < 0) throw new Error("prepared tests: unexpected stdin shape");
-  const headStdin = job.stdin.slice(0, cut) + '"tests":';
-  const tailStdin = job.stdin.slice(cut + empty.length);
+  const head = job.stdin.slice(0, cut) + '"tests":';
+  const tail = job.stdin.slice(cut + empty.length);
   const MARK = "\u0001TESTS\u0001";
   const outer = JSON.stringify({ submissions: [{ ...job, stdin: MARK }] });
   const quoted = JSON.stringify(MARK);
   const at = outer.indexOf(quoted);
   if (at < 0) throw new Error("prepared tests: marker not found");
   const enc = new TextEncoder();
-  const head = enc.encode(outer.slice(0, at) + '"' + escapeJson(headStdin));
-  const tail = enc.encode(escapeJson(tailStdin) + '"' + outer.slice(at + quoted.length));
-  return { head, tests: prepared, tail, length: head.length + prepared.length + tail.length };
+  return new Blob([
+    enc.encode(outer.slice(0, at) + '"' + escapeJson(head)),
+    prepared.escaped,
+    enc.encode(escapeJson(tail) + '"' + outer.slice(at + quoted.length)),
+  ], { type: "application/json" });
 }
 
 export function newBatchKey(): string {

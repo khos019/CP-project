@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
    are unchanged: the problem screen, the duel and the playground all read
    them, and this route is not the place to renegotiate that. */
 import { judgeSource, judgeCases, judgeGrouped, judgePrepared, runSource, languageIds, isJudgeableProblem, type Language } from "../_lib/judge";
-import { prepareChunks, type PreparedTests } from "../_lib/judge-batch";
+import { prepareTests, type PreparedTests } from "../_lib/judge-batch";
 import { bearerFrom, insertAsService, rpcAsService, selectAsService } from "../_lib/supabase";
 import { bankProblems } from "../../ui/problem-bank";
 import { allow, verifiedUserId } from "../_lib/guard";
@@ -55,19 +55,16 @@ const isContestKey = (key: string) => key.startsWith("cx:");
    contests.updated_at, which the editor bumps on every save, so a corrected
    test is picked up at once. Writes that skip the editor must bump it too. */
 /* What is kept is not the tests themselves but their prepared bytes (see
-   prepareChunks in judge-batch.ts), and in the isolate not even those: the
-   third to fifth load-test runs lost isolates to memory ("Worker exceeded
-   resource limits") while they parsed, copied or merely held megabytes of
-   tests. The isolate keeps only what a test set is (count, length, limits);
-   each submission streams the bytes out of the colo's Cache API into its
-   Judge0 request. Only when the Cache API is unavailable are the bytes kept
-   here, within a budget. */
-type Prepared = { time_limit_ms: number; memory_mb: number; prepared: PreparedTests; source: "isolate" | "cache" | "db" };
+   prepareTests in judge-batch.ts): parsing and re-serialising megabytes on
+   every submission is what pushed isolates over their memory limit in the
+   third load test run. The Cache API holds the same bytes, with the limits
+   and the count in headers. */
+type Prepared = { time_limit_ms: number; memory_mb: number; prepared: PreparedTests };
 type CachedTests = { at: number; bytes: number; spec: Promise<Prepared | null> };
 const TESTS_TTL_MS = 10 * 60_000;
 const SHARED_TTL_S = 3 * 60 * 60;
-// Only used when there is no Cache API to stream from.
-const ISOLATE_BUDGET = 16_000_000;
+// A round's prepared tests add up to ~33 MB (Raund #2); an isolate has 128 MB.
+const ISOLATE_BUDGET = 40_000_000;
 const testsCache = new Map<string, CachedTests>();
 
 type Limits = { time_limit_ms: number; memory_mb: number };
@@ -113,50 +110,40 @@ function cachedTests(contestId: string, idx: string, version: string, origin: st
   const hit = testsCache.get(key);
   if (hit && Date.now() - hit.at < TESTS_TTL_MS) {
     remember(key, hit);
-    return hit.spec.then((s) => s && { ...s, source: "isolate" as const });
+    return hit.spec;
   }
   const where = `contest_id=eq.${encodeURIComponent(contestId)}&idx=eq.${encodeURIComponent(idx)}`;
-  const cacheKey = `${origin}/__contest-tests/v3/${contestId}/${encodeURIComponent(idx)}/${encodeURIComponent(version)}`;
-  const cache = sharedCache();
-  // The Cache API copy, or null (and this entry forgotten, so the next
-  // submission reads Postgres again) if the colo has dropped it meanwhile.
-  const fromCache = async () => {
-    const got = cache ? await cache.match(cacheKey).catch(() => undefined) : undefined;
-    if (got?.body) return got.body;
-    testsCache.delete(key);
-    return null;
-  };
+  const cacheKey = new Request(`${origin}/__contest-tests/v2/${contestId}/${encodeURIComponent(idx)}/${encodeURIComponent(version)}`);
   const entry: CachedTests = { at: Date.now(), bytes: 0, spec: Promise.resolve(null) };
-  entry.spec = (async (): Promise<Prepared | null> => {
+  entry.spec = (async () => {
+    const cache = sharedCache();
     try {
       const got = cache ? await cache.match(cacheKey) : undefined;
       if (got) {
+        const escaped = new Uint8Array(await got.arrayBuffer());
         const count = Number(got.headers.get("x-count"));
-        const length = Number(got.headers.get("x-length"));
         const lim = JSON.parse(got.headers.get("x-limits") || "null") as Limits | null;
-        void got.body?.cancel();
-        if (lim && count > 0 && length > 0) return { ...lim, prepared: { count, length, open: fromCache }, source: "cache" };
+        if (lim && count > 0) {
+          entry.bytes = escaped.length;
+          return { ...lim, prepared: { count, escaped } };
+        }
       }
     } catch { /* a cache miss is fine */ }
     const read = await readTestsFromDb(where);
     if (!read) return null;
-    let chunks: Uint8Array[] | null = prepareChunks(read.tests.map((t) => ({ stdin: t.stdin, expected_output: t.expected })));
-    const count = read.tests.length;
-    const length = chunks.reduce((n, c) => n + c.length, 0);
+    const prepared = prepareTests(read.tests.map((t) => ({ stdin: t.stdin, expected_output: t.expected })));
+    entry.bytes = prepared.escaped.length;
     if (cache) {
       try {
-        await cache.put(cacheKey, new Response(new Blob(chunks as BlobPart[]), {
+        await cache.put(cacheKey, new Response(prepared.escaped, {
           headers: {
             "content-type": "application/octet-stream", "cache-control": `public, max-age=${SHARED_TTL_S}`,
-            "x-count": String(count), "x-length": String(length), "x-limits": JSON.stringify(read.limits),
+            "x-count": String(prepared.count), "x-limits": JSON.stringify(read.limits),
           },
         }));
-        chunks = null;   // from here on every submission streams it from the cache
-      } catch { /* keep them here instead */ }
+      } catch { /* the next isolate reads Postgres; nothing worse */ }
     }
-    entry.bytes = chunks ? length : 0;
-    const held = chunks;
-    return { ...read.limits, prepared: { count, length, open: async () => held ?? fromCache() }, source: "db" };
+    return { ...read.limits, prepared };
   })();
   remember(key, entry);
   // A failed read is not worth keeping.
@@ -247,9 +234,6 @@ export async function POST(request: Request) {
   // where the verdict is written; everything after this is shared.
   let judgeIt: (onProgress?: (settled: number, total: number) => void) => Promise<Outcome>;
   let save: (outcome: Outcome) => Promise<void>;
-  // Where a contest problem's tests came from, sent back as x-tests-source:
-  // how the Cache API is doing shows up without access to the Worker's logs.
-  let testsSource = "";
   if (isTeacherKey(problemId)) {
     const spec = await rpcAsService<TeacherSpec | null>("teacher_judge_spec", { p_key: problemId, p_user: userId });
     if (!spec.ok) return NextResponse.json({ error: spec.error }, { status: spec.error === "not_migrated" ? 501 : 502 });
@@ -277,7 +261,6 @@ export async function POST(request: Request) {
         { status: 503, headers: { "retry-after": "10" } });
     }
     if (fast !== "ask-rpc") {
-      testsSource = fast.source;
       judgeIt = (onProgress) => judgePrepared(fast.prepared, fast.time_limit_ms, fast.memory_mb, body.language, body.sourceCode, onProgress);
     } else {
       // The unusual cases (hidden, not started, the team): rare and few.
@@ -325,7 +308,6 @@ export async function POST(request: Request) {
         "content-type": "application/x-ndjson; charset=utf-8",
         "cache-control": "no-store, no-transform",
         "x-accel-buffering": "no",
-        ...(testsSource ? { "x-tests-source": testsSource } : {}),
       },
     });
   }
