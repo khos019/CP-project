@@ -324,7 +324,8 @@ export function buildBatchSubmission(
    So the tests are turned once per problem into the exact bytes they occupy
    in the request body: the stdin's "tests" array, escaped as a JSON string,
    UTF-8 encoded. A submission builds its small head and tail around those
-   bytes in a Blob, and the tests are never parsed or copied as strings. */
+   bytes and streams the three out (bodyFrom); the tests are never parsed
+   or copied per submission. */
 export type PreparedTests = { count: number; escaped: Uint8Array };
 type PlainTest = { stdin: string; expected_output: string };
 
@@ -345,9 +346,32 @@ export function unprepareTests(p: PreparedTests): PlainTest[] {
 /** The body of POST /submissions/batch for one multi-file job over prepared
  *  tests: byte for byte what JSON.stringify({ submissions: [job] }) gives for
  *  buildBatchSubmission(..., tests, ...). */
+export type BodyParts = { parts: Uint8Array[]; length: number };
+
+/** A fresh request body over the parts (call once per attempt: a stream can
+ *  be sent only once). On Workers it is a FixedLengthStream, so the prepared
+ *  tests go out from the one shared buffer without being copied and the
+ *  request still carries a Content-Length; elsewhere (Node, tests) a Blob. */
+export function bodyFrom(body: BodyParts): BodyInit {
+  type Fls = new (length: number) => { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+  const FixedLength = (globalThis as unknown as { FixedLengthStream?: Fls }).FixedLengthStream;
+  if (typeof FixedLength !== "function") return new Blob(body.parts as BlobPart[], { type: "application/json" });
+  const { readable, writable } = new FixedLength(body.length);
+  const writer = writable.getWriter();
+  void (async () => {
+    try {
+      for (const part of body.parts) await writer.write(part);
+      await writer.close();
+    } catch (error) {
+      await writer.abort(error).catch(() => {});
+    }
+  })();
+  return readable;
+}
+
 export function preparedBatchBody(
   language: BatchLanguage, sourceCode: string, prepared: PreparedTests, limits: BatchLimits, key: string,
-): Blob {
+): BodyParts {
   const job = buildBatchSubmission(language, sourceCode, [], limits, key);
   const empty = '"tests":[]';
   const cut = job.stdin.lastIndexOf(empty);
@@ -360,11 +384,12 @@ export function preparedBatchBody(
   const at = outer.indexOf(quoted);
   if (at < 0) throw new Error("prepared tests: marker not found");
   const enc = new TextEncoder();
-  return new Blob([
+  const parts = [
     enc.encode(outer.slice(0, at) + '"' + escapeJson(head)),
     prepared.escaped,
     enc.encode(escapeJson(tail) + '"' + outer.slice(at + quoted.length)),
-  ], { type: "application/json" });
+  ];
+  return { parts, length: parts.reduce((n, p) => n + p.length, 0) };
 }
 
 export function newBatchKey(): string {

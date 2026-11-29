@@ -19,7 +19,7 @@
 
 import { tests, problemCpuSeconds } from "../judge/tests";
 import { serverEnv } from "./env";
-import { buildBatchSubmission, newBatchKey, parseBatchOutput, preparedBatchBody, SKIPPED, STACK_KB, unprepareTests, type PreparedTests } from "./judge-batch";
+import { bodyFrom, buildBatchSubmission, newBatchKey, parseBatchOutput, preparedBatchBody, SKIPPED, STACK_KB, unprepareTests, type BodyParts, type PreparedTests } from "./judge-batch";
 import { bigTests } from "../judge/big-tests";
 import type { GeneratedTest } from "../judge/gen-lib";
 
@@ -195,13 +195,13 @@ class JudgeUnavailable extends Error {
 const RETRYABLE = new Set([429, 502, 503, 504]);
 const CREATE_RETRY_MS = 30_000;
 
-/* `prebuilt` is the request already built (a Blob over prepared tests, see
-   judge-batch.ts); a Blob can be sent again on a retry. */
-async function createJobs(url: string, headers: Record<string, string>, submissions: Submission[], budget: PollBudget, prebuilt?: Blob) {
+/* `prebuilt` is the request already laid out over prepared tests (see
+   judge-batch.ts); each attempt streams a fresh body from it. */
+async function createJobs(url: string, headers: Record<string, string>, submissions: Submission[], budget: PollBudget, prebuilt?: BodyParts) {
   const giveUpAt = Math.min(budget.deadline, Date.now() + CREATE_RETRY_MS);
   for (let attempt = 0; ; attempt++) {
     const created = await fetch(`${url}/submissions/batch?base64_encoded=false`, {
-      method: "POST", headers, body: prebuilt ?? JSON.stringify({ submissions }),
+      method: "POST", headers, body: prebuilt ? bodyFrom(prebuilt) : JSON.stringify({ submissions }),
     });
     if (created.ok) return created;
     const body = (await created.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
@@ -237,7 +237,7 @@ const isFinal = (r: Result) => (r.status?.id || 0) > 2;
  *  while the batch is still running. */
 export type JudgeProgress = (settled: number, total: number) => void;
 
-async function execute(submissions: Submission[], onProgress?: JudgeProgress, budget: PollBudget = newBudget(), body?: Blob): Promise<Result[]> {
+async function execute(submissions: Submission[], onProgress?: JudgeProgress, budget: PollBudget = newBudget(), body?: BodyParts): Promise<Result[]> {
   const { url, headers } = endpoint();
   const created = await createJobs(url, headers, submissions, budget, body);
   const tokens = ((await created.json()) as Array<{ token?: string }>).map((x) => x.token).filter(Boolean) as string[];
@@ -428,7 +428,7 @@ export async function judgePrepared(
     const body = preparedBatchBody(language, sourceCode, prepared, {
       cpu: limits[language].cpu * scale, wall: limits[language].wall * scale, memoryKb, outputKb: 1024,
     }, key);
-    const placeholder = [{} as Submission];   // one job; its body is the Blob
+    const placeholder = [{} as Submission];   // one job; its body is streamed from `body`
     const [result] = await execute(placeholder, onProgress && ((done) => { if (!done) onProgress(0, total); }), budget, body);
     if (result.status?.id === 6) return outcome([{ ...result, status: { id: 6, description: "Compilation Error" } }]);
     settled = (await parseBatchOutput(result.stdout, total, key)).map((r) => ({ token: result.token, ...r }));

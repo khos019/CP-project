@@ -63,8 +63,11 @@ type Prepared = { time_limit_ms: number; memory_mb: number; prepared: PreparedTe
 type CachedTests = { at: number; bytes: number; spec: Promise<Prepared | null> };
 const TESTS_TTL_MS = 10 * 60_000;
 const SHARED_TTL_S = 3 * 60 * 60;
-// A round's prepared tests add up to ~33 MB (Raund #2); an isolate has 128 MB.
-const ISOLATE_BUDGET = 40_000_000;
+// A round's prepared tests add up to ~33 MB (Raund #2) and an isolate has
+// 128 MB in all. Holding all of them left too little headroom in the fourth
+// run (an E1 burst still took one isolate down); the Cache API copy is a
+// cheap read with no parsing, so the isolate keeps only the hot ones.
+const ISOLATE_BUDGET = 16_000_000;
 const testsCache = new Map<string, CachedTests>();
 
 type Limits = { time_limit_ms: number; memory_mb: number };
