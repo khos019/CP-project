@@ -207,12 +207,29 @@ export const LANGS: Record<string, string> = { cpp20: "C++17", python3: "Python 
  * "Jonli" at the start without waiting for the next read. */
 export type ContestPulse = { phase: "live" | "soon"; title_uz: string; title_en: string; starts_at: string; duration_minutes: number } | null;
 const PULSE_AHEAD_MS = 7 * 86400_000;
+
+/* The header mounts this hook twice (the desktop bar and the phone tab bar),
+   and every page has a header, so contest_list used to run twice for each
+   page view of the whole site, plus twice every five minutes for each open
+   tab. During a round that load lands on the same database as the round. One
+   read now serves every caller for a minute. */
+const PULSE_FRESH_MS = 60_000;
+let pulseRead: { at: number; promise: Promise<Load<ContestSummary[]>> } | null = null;
+function sharedContestList(): Promise<Load<ContestSummary[]>> {
+  if (pulseRead && Date.now() - pulseRead.at < PULSE_FRESH_MS) return pulseRead.promise;
+  const promise = publicRpc<ContestSummary[]>("contest_list");
+  const read = { at: Date.now(), promise };
+  pulseRead = read;
+  void promise.then((got) => { if (got.state !== "ready" && pulseRead === read) pulseRead = null; });
+  return promise;
+}
+
 export function useContestPulse(): { pulse: ContestPulse; now: number } {
   const [list, setList] = useState<ContestSummary[]>([]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let live = true;
-    const load = () => { void publicRpc<ContestSummary[]>("contest_list").then((got) => { if (live && got.state === "ready") setList(got.data); }); };
+    const load = () => { void sharedContestList().then((got) => { if (live && got.state === "ready") setList(got.data); }); };
     load();
     const read = window.setInterval(load, 5 * 60_000);
     const tick = window.setInterval(() => setNow(Date.now()), 30_000);

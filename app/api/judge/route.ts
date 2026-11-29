@@ -44,49 +44,121 @@ const isContestKey = (key: string) => key.startsWith("cx:");
    tests come from a per-isolate cache. Anything unusual (hidden, not started,
    not registered: the owner and the team live there) still goes through the
    RPC, which stays the authority on those. */
-type CachedTests = { at: number; spec: Promise<ContestSpec | null> };
+/* The per-isolate cache alone was not enough. The load test of 2026-11-29
+   (50 accounts on a copy of Raund #2) showed why: under load Cloudflare runs
+   many isolates, each one read the problem's megabytes from Postgres on its
+   own, and once the round moved on to B (7 MB of tests) the database stalled.
+   The board took 30 s and an ordinary visitor's contest_list failed. So the
+   tests now sit in the colo's Cache API, which every isolate there shares, and
+   Postgres is read about once per problem per colo. The key carries
+   contests.updated_at, which the editor bumps on every save, so a corrected
+   test is picked up at once. Writes that skip the editor must bump it too. */
+type CachedTests = { at: number; bytes: number; spec: Promise<ContestSpec | null> };
 const TESTS_TTL_MS = 5 * 60_000;
+const SHARED_TTL_S = 3 * 60 * 60;
+// A round's tests can add up to 30+ MB, and an isolate has 128 MB in all.
+const ISOLATE_BUDGET = 24_000_000;
 const testsCache = new Map<string, CachedTests>();
 
-function cachedTests(contestId: string, idx: string): Promise<ContestSpec | null> {
-  const key = `${contestId}:${idx}`;
-  const hit = testsCache.get(key);
-  if (hit && Date.now() - hit.at < TESTS_TTL_MS) return hit.spec;
-  const where = `contest_id=eq.${encodeURIComponent(contestId)}&idx=eq.${encodeURIComponent(idx)}`;
-  const spec = (async () => {
+type Limits = { time_limit_ms: number; memory_mb: number };
+type Row = { stdin: string; expected: string };
+
+function sharedCache(): Cache | null {
+  try {
+    return (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function readTestsFromDb(where: string): Promise<{ limits: Limits; tests: Row[] } | null> {
+  // A busy database is worth a second try; the heavy RPC is not.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt + Math.random() * 1000));
     const [limits, tests] = await Promise.all([
-      selectAsService<{ time_limit_ms: number; memory_mb: number }[]>(`contest_problem_specs?${where}&select=time_limit_ms,memory_mb`),
-      selectAsService<{ stdin: string; expected: string }[]>(`contest_problem_tests?${where}&select=stdin,expected&order=n.asc`),
+      selectAsService<Limits[]>(`contest_problem_specs?${where}&select=time_limit_ms,memory_mb`),
+      selectAsService<Row[]>(`contest_problem_tests?${where}&select=stdin,expected&order=n.asc`),
     ]);
-    if (!limits?.[0] || !tests) return null;
+    if (limits?.[0] && tests) return { limits: limits[0], tests };
+  }
+  return null;
+}
+
+function remember(key: string, entry: CachedTests) {
+  testsCache.delete(key);
+  testsCache.set(key, entry);
+  let total = 0;
+  for (const e of testsCache.values()) total += e.bytes;
+  // Oldest first; the one just added stays even if it alone is over budget.
+  for (const [k, e] of testsCache) {
+    if (total <= ISOLATE_BUDGET || k === key) break;
+    testsCache.delete(k);
+    total -= e.bytes;
+  }
+}
+
+/** Null when the tests could not be read: the caller answers "busy" then. */
+function cachedTests(contestId: string, idx: string, version: string, origin: string): Promise<ContestSpec | null> {
+  const key = `${contestId}:${idx}:${version}`;
+  const hit = testsCache.get(key);
+  if (hit && Date.now() - hit.at < TESTS_TTL_MS) {
+    remember(key, hit);
+    return hit.spec;
+  }
+  const where = `contest_id=eq.${encodeURIComponent(contestId)}&idx=eq.${encodeURIComponent(idx)}`;
+  const cacheKey = new Request(`${origin}/__contest-tests/${contestId}/${encodeURIComponent(idx)}/${encodeURIComponent(version)}`);
+  const entry: CachedTests = { at: Date.now(), bytes: 0, spec: Promise.resolve(null) };
+  entry.spec = (async () => {
+    const cache = sharedCache();
+    let body: string | null = null;
+    try {
+      const got = cache ? await cache.match(cacheKey) : undefined;
+      if (got) body = await got.text();
+    } catch { /* a cache miss is fine */ }
+    if (!body) {
+      const read = await readTestsFromDb(where);
+      if (!read) return null;
+      body = JSON.stringify(read);
+      if (cache) {
+        try {
+          await cache.put(cacheKey, new Response(body, {
+            headers: { "content-type": "application/json", "cache-control": `public, max-age=${SHARED_TTL_S}` },
+          }));
+        } catch { /* the next isolate reads Postgres; nothing worse */ }
+      }
+    }
+    entry.bytes = body.length;
+    const { limits, tests } = JSON.parse(body) as { limits: Limits; tests: Row[] };
     return {
-      ok: true, time_limit_ms: limits[0].time_limit_ms, memory_mb: limits[0].memory_mb,
+      ok: true, time_limit_ms: limits.time_limit_ms, memory_mb: limits.memory_mb,
       tests: tests.map((t) => ({ stdin: t.stdin, expected_output: t.expected })),
     };
   })();
-  testsCache.set(key, { at: Date.now(), spec });
+  remember(key, entry);
   // A failed read is not worth keeping for five minutes.
-  void spec.then((s) => { if (!s) testsCache.delete(key); }, () => testsCache.delete(key));
-  return spec;
+  void entry.spec.then((s) => { if (!s) testsCache.delete(key); else remember(key, entry); }, () => testsCache.delete(key));
+  return entry.spec;
 }
 
 /* The same gates contest_judge_spec applies, for the case where they all pass
-   without needing contest_can_preview. Null means "ask the RPC". */
-async function fastContestSpec(problemKey: string, userId: string): Promise<ContestSpec | null> {
+   without needing contest_can_preview. "ask-rpc" means the case is unusual;
+   "busy" means the gates passed but the tests could not be read, and asking
+   the RPC (which reads the same megabytes, slower) would only add load. */
+async function fastContestSpec(problemKey: string, userId: string, origin: string): Promise<ContestSpec | "ask-rpc" | "busy"> {
   const problem = (await selectAsService<{ contest_id: string; idx: string }[]>(
     `contest_problems?problem_key=eq.${encodeURIComponent(problemKey)}&select=contest_id,idx`))?.[0];
-  if (!problem) return null;
-  const contest = (await selectAsService<{ hidden: boolean; starts_at: string; duration_minutes: number; kind: string }[]>(
-    `contests?id=eq.${encodeURIComponent(problem.contest_id)}&select=hidden,starts_at,duration_minutes,kind`))?.[0];
-  if (!contest || contest.hidden) return null;
+  if (!problem) return "ask-rpc";
+  const contest = (await selectAsService<{ hidden: boolean; starts_at: string; duration_minutes: number; kind: string; updated_at: string }[]>(
+    `contests?id=eq.${encodeURIComponent(problem.contest_id)}&select=hidden,starts_at,duration_minutes,kind,updated_at`))?.[0];
+  if (!contest || contest.hidden) return "ask-rpc";
   const start = Date.parse(contest.starts_at);
-  if (!(Date.now() >= start)) return null;
+  if (!(Date.now() >= start)) return "ask-rpc";
   if (contest.kind === "custom" && Date.now() < start + contest.duration_minutes * 60_000) {
     const registered = await selectAsService<unknown[]>(
       `contest_registrations?contest_id=eq.${encodeURIComponent(problem.contest_id)}&user_id=eq.${encodeURIComponent(userId)}&select=user_id`);
-    if (!registered?.length) return null;
+    if (!registered?.length) return "ask-rpc";
   }
-  return cachedTests(problem.contest_id, problem.idx);
+  return (await cachedTests(problem.contest_id, problem.idx, contest.updated_at, origin)) ?? "busy";
 }
 
 async function recordContest(userId: string, problemId: string, language: Language, sourceCode: string, outcome: Outcome) {
@@ -172,7 +244,12 @@ export async function POST(request: Request) {
       if (!saved.ok && saved.error === "not_migrated") await rpcAsService("teacher_record_submission", row);
     };
   } else if (isContestKey(problemId)) {
-    let s = await fastContestSpec(problemId, userId);
+    const fast = await fastContestSpec(problemId, userId, new URL(request.url).origin);
+    if (fast === "busy") {
+      return NextResponse.json({ error: "Server band, bir necha soniyadan keyin qayta yuboring. / Server busy, please resubmit in a few seconds." },
+        { status: 503, headers: { "retry-after": "10" } });
+    }
+    let s: ContestSpec | null = fast === "ask-rpc" ? null : fast;
     if (!s) {
       const spec = await rpcAsService<ContestSpec | null>("contest_judge_spec", { p_key: problemId, p_user: userId });
       if (!spec.ok) return NextResponse.json({ error: spec.error }, { status: spec.error === "not_migrated" ? 501 : 502 });

@@ -102,6 +102,12 @@ export function ContestProblemPage({ lang, slug, idx, board, phase, isOwner, sig
         setVerdict(tr(lang, body.error === "not_started" ? "contests.p_not_started" : body.error === "not_registered" ? "contests.reg_needed" : "contests.p_forbidden"));
         return;
       }
+      // The round's tests could not be read just now (the route says why).
+      if (response.status === 503) {
+        const body = (await response.json().catch(() => ({}))) as JudgeReply;
+        setVerdict(body.error || "Server busy, please resubmit.");
+        return;
+      }
       // Newline-delimited JSON: progress lines, then one result (see the route).
       let result: JudgeReply | null = null;
       const reader = response.body?.getReader();

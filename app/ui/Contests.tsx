@@ -376,7 +376,12 @@ function ContestRound({ lang, slug, tab, problemIdx, isOwner, signed, onTab, onO
      them, which also keeps the owner's rate button away. */
   const [ratings, setRatings] = useState<RatingChanges | null>(null);
   const [rateBusy, setRateBusy] = useState(false);
+  /* A running round has no rating changes yet, so the board's 30-second
+     refresh does not ask for them again; the first read, the phase change
+     at the end and the owner's rate button still do. */
+  const liveRef = useRef(false);
   useEffect(() => {
+    if (nonce > 0 && liveRef.current) return;
     let live = true;
     void publicRpc<RatingChanges | null>("contest_rating_changes", { p_slug: slug }).then((got) => {
       if (live) setRatings(got.state === "ready" && got.data ? got.data : null);
@@ -387,12 +392,17 @@ function ContestRound({ lang, slug, tab, problemIdx, isOwner, signed, onTab, onO
   const board = load.state === "ready" ? load.data : null;
   const now = useNow((t) => Boolean(board) && phaseOf(board!.contest, t) !== "finished");
   const livePhase = board ? phaseOf(board.contest, now) : "finished";
+  useEffect(() => { liveRef.current = livePhase === "live"; }, [livePhase]);
   // The board of a running round refreshes itself; a phase change reloads it
   // too, so the problems appear the moment an announced round starts.
   useEffect(() => {
     if (livePhase !== "live") return;
-    const id = window.setInterval(reload, 30_000);
-    return () => window.clearInterval(id);
+    // Every tab turns live at the same instant; a fixed 30 s would keep them
+    // all asking in the same second for the whole round.
+    let id = 0;
+    const next = () => { id = window.setTimeout(() => { reload(); next(); }, 25_000 + Math.random() * 10_000); };
+    next();
+    return () => window.clearTimeout(id);
   }, [livePhase, reload]);
   const seenPhase = useRef<Phase | null>(null);
   useEffect(() => {
@@ -400,7 +410,9 @@ function ContestRound({ lang, slug, tab, problemIdx, isOwner, signed, onTab, onO
     const before = seenPhase.current;
     seenPhase.current = livePhase;
     if (before === null || before === livePhase) return;
-    const id = window.setTimeout(reload, 400);
+    // Every tab that waited for the start reaches this at the same second;
+    // spread over a few seconds, the database meets them one at a time.
+    const id = window.setTimeout(reload, 400 + Math.random() * 4000);
     return () => window.clearTimeout(id);
   }, [board, livePhase, reload]);
 
