@@ -201,7 +201,7 @@ async function createJobs(url: string, headers: Record<string, string>, submissi
   const giveUpAt = Math.min(budget.deadline, Date.now() + CREATE_RETRY_MS);
   for (let attempt = 0; ; attempt++) {
     const created = await fetch(`${url}/submissions/batch?base64_encoded=false`, {
-      method: "POST", headers, body: prebuilt ? bodyFrom(prebuilt) : JSON.stringify({ submissions }),
+      method: "POST", headers, body: prebuilt ? await bodyFrom(prebuilt) : JSON.stringify({ submissions }),
     });
     if (created.ok) return created;
     const body = (await created.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
@@ -446,7 +446,7 @@ export async function judgePrepared(
   }
   try {
     const offset = settled.length;
-    const rest = unprepareTests(prepared).slice(offset).map((test): Submission => ({
+    const rest = (await unprepareTests(prepared)).slice(offset).map((test): Submission => ({
       language_id: languageIds[language], source_code: sourceCode,
       stdin: test.stdin, expected_output: test.expected_output,
       cpu_time_limit: limits[language].cpu * scale, wall_time_limit: limits[language].wall * scale,
