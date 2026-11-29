@@ -19,7 +19,7 @@
 
 import { tests, problemCpuSeconds } from "../judge/tests";
 import { serverEnv } from "./env";
-import { buildBatchSubmission, newBatchKey, parseBatchOutput, SKIPPED, STACK_KB } from "./judge-batch";
+import { buildBatchSubmission, newBatchKey, parseBatchOutput, preparedBatchBody, SKIPPED, STACK_KB, unprepareTests, type PreparedTests } from "./judge-batch";
 import { bigTests } from "../judge/big-tests";
 import type { GeneratedTest } from "../judge/gen-lib";
 
@@ -195,11 +195,13 @@ class JudgeUnavailable extends Error {
 const RETRYABLE = new Set([429, 502, 503, 504]);
 const CREATE_RETRY_MS = 30_000;
 
-async function createJobs(url: string, headers: Record<string, string>, submissions: Submission[], budget: PollBudget) {
+/* `prebuilt` is the request already built (a Blob over prepared tests, see
+   judge-batch.ts); a Blob can be sent again on a retry. */
+async function createJobs(url: string, headers: Record<string, string>, submissions: Submission[], budget: PollBudget, prebuilt?: Blob) {
   const giveUpAt = Math.min(budget.deadline, Date.now() + CREATE_RETRY_MS);
   for (let attempt = 0; ; attempt++) {
     const created = await fetch(`${url}/submissions/batch?base64_encoded=false`, {
-      method: "POST", headers, body: JSON.stringify({ submissions }),
+      method: "POST", headers, body: prebuilt ?? JSON.stringify({ submissions }),
     });
     if (created.ok) return created;
     const body = (await created.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
@@ -235,9 +237,9 @@ const isFinal = (r: Result) => (r.status?.id || 0) > 2;
  *  while the batch is still running. */
 export type JudgeProgress = (settled: number, total: number) => void;
 
-async function execute(submissions: Submission[], onProgress?: JudgeProgress, budget: PollBudget = newBudget()): Promise<Result[]> {
+async function execute(submissions: Submission[], onProgress?: JudgeProgress, budget: PollBudget = newBudget(), body?: Blob): Promise<Result[]> {
   const { url, headers } = endpoint();
-  const created = await createJobs(url, headers, submissions, budget);
+  const created = await createJobs(url, headers, submissions, budget, body);
   const tokens = ((await created.json()) as Array<{ token?: string }>).map((x) => x.token).filter(Boolean) as string[];
   if (tokens.length !== submissions.length) throw new Error("Judge did not accept every test.");
 
@@ -388,6 +390,74 @@ export async function judgeCases(
   } catch (error) {
     return {
       verdict: "JUDGE_ERROR", passed: 0, total: submissions.length, runtimeMs: 0, memoryKb: 0,
+      details: error instanceof Error ? error.message : "Judge service unavailable",
+    };
+  }
+}
+
+/** judgeCases for tests already turned into request bytes (prepareTests):
+ *  the contest route's path, where tests run to megabytes. The verdict rules
+ *  are judgeCases' own; only the batched job's body is built differently,
+ *  and the tests become objects only if the per-test fallback needs them. */
+export async function judgePrepared(
+  prepared: PreparedTests, timeLimitMs: number, memoryMb: number,
+  language: Language, sourceCode: string, onProgress?: JudgeProgress,
+): Promise<JudgeOutcome> {
+  const total = prepared.count;
+  if (!total) {
+    return { verdict: "JUDGE_ERROR", passed: 0, total: 0, runtimeMs: 0, memoryKb: 0, details: "This problem has no tests yet." };
+  }
+  const scale = Math.max(0.25, timeLimitMs / 1000) / limits.cpp20.cpu;
+  const memoryKb = Math.round(Math.max(16, memoryMb) * 1024);
+  const outcome = (results: Result[]): JudgeOutcome => {
+    const runtimeMs = Math.ceil(Math.max(0, ...results.map((r) => Number(r.time || 0))) * 1000);
+    const used = Math.max(0, ...results.map((r) => r.memory || 0));
+    const failedIndex = results.findIndex((r) => r.status?.id !== 3);
+    if (failedIndex === -1) return { verdict: "ACCEPTED", passed: total, total, runtimeMs, memoryKb: used };
+    const failed = results[failedIndex];
+    return {
+      verdict: verdictFor(failed), test: failedIndex + 1, passed: failedIndex, total, runtimeMs, memoryKb: used,
+      details: failed.compile_output || failed.stderr || failed.message || failed.status?.description || undefined,
+    };
+  };
+  let settled: Result[] = [];
+  const budget = newBudget();
+  try {
+    const key = newBatchKey();
+    onProgress?.(0, total);
+    const body = preparedBatchBody(language, sourceCode, prepared, {
+      cpu: limits[language].cpu * scale, wall: limits[language].wall * scale, memoryKb, outputKb: 1024,
+    }, key);
+    const placeholder = [{} as Submission];   // one job; its body is the Blob
+    const [result] = await execute(placeholder, onProgress && ((done) => { if (!done) onProgress(0, total); }), budget, body);
+    if (result.status?.id === 6) return outcome([{ ...result, status: { id: 6, description: "Compilation Error" } }]);
+    settled = (await parseBatchOutput(result.stdout, total, key)).map((r) => ({ token: result.token, ...r }));
+    const last = settled[settled.length - 1];
+    if (settled.length === total || (last && last.status?.id !== 3)) {
+      onProgress?.(total, total);
+      return outcome(settled);
+    }
+    console.warn(`judge: prepared job settled ${settled.length}/${total} (status ${result.status?.id} ${result.status?.description}); judging the rest per test`);
+  } catch (error) {
+    if (error instanceof JudgeTimeout || error instanceof JudgeUnavailable) {
+      return { verdict: "JUDGE_ERROR", passed: 0, total, runtimeMs: 0, memoryKb: 0, details: error.message };
+    }
+    console.warn(`judge: prepared job failed (${error instanceof Error ? error.message : error}); judging per test`);
+  }
+  try {
+    const offset = settled.length;
+    const rest = unprepareTests(prepared).slice(offset).map((test): Submission => ({
+      language_id: languageIds[language], source_code: sourceCode,
+      stdin: test.stdin, expected_output: test.expected_output,
+      cpu_time_limit: limits[language].cpu * scale, wall_time_limit: limits[language].wall * scale,
+      memory_limit: memoryKb, max_file_size: 1024, stack_limit: STACK_KB,
+      ...(language === "cpp20" ? cppOptions : {}),
+    }));
+    const more = await execute(rest, onProgress && ((done, n) => onProgress(offset + done, offset + n)), budget);
+    return outcome(settled.concat(more));
+  } catch (error) {
+    return {
+      verdict: "JUDGE_ERROR", passed: 0, total, runtimeMs: 0, memoryKb: 0,
       details: error instanceof Error ? error.message : "Judge service unavailable",
     };
   }

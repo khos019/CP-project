@@ -5,7 +5,8 @@ import { NextResponse } from "next/server";
    the subrequest budget this used to blow through. The response shapes below
    are unchanged: the problem screen, the duel and the playground all read
    them, and this route is not the place to renegotiate that. */
-import { judgeSource, judgeCases, judgeGrouped, runSource, languageIds, isJudgeableProblem, type Language } from "../_lib/judge";
+import { judgeSource, judgeCases, judgeGrouped, judgePrepared, runSource, languageIds, isJudgeableProblem, type Language } from "../_lib/judge";
+import { prepareTests, type PreparedTests } from "../_lib/judge-batch";
 import { bearerFrom, insertAsService, rpcAsService, selectAsService } from "../_lib/supabase";
 import { bankProblems } from "../../ui/problem-bank";
 import { allow, verifiedUserId } from "../_lib/guard";
@@ -53,11 +54,17 @@ const isContestKey = (key: string) => key.startsWith("cx:");
    Postgres is read about once per problem per colo. The key carries
    contests.updated_at, which the editor bumps on every save, so a corrected
    test is picked up at once. Writes that skip the editor must bump it too. */
-type CachedTests = { at: number; bytes: number; spec: Promise<ContestSpec | null> };
-const TESTS_TTL_MS = 5 * 60_000;
+/* What is kept is not the tests themselves but their prepared bytes (see
+   prepareTests in judge-batch.ts): parsing and re-serialising megabytes on
+   every submission is what pushed isolates over their memory limit in the
+   third load test run. The Cache API holds the same bytes, with the limits
+   and the count in headers. */
+type Prepared = { time_limit_ms: number; memory_mb: number; prepared: PreparedTests };
+type CachedTests = { at: number; bytes: number; spec: Promise<Prepared | null> };
+const TESTS_TTL_MS = 10 * 60_000;
 const SHARED_TTL_S = 3 * 60 * 60;
-// A round's tests can add up to 30+ MB, and an isolate has 128 MB in all.
-const ISOLATE_BUDGET = 24_000_000;
+// A round's prepared tests add up to ~33 MB (Raund #2); an isolate has 128 MB.
+const ISOLATE_BUDGET = 40_000_000;
 const testsCache = new Map<string, CachedTests>();
 
 type Limits = { time_limit_ms: number; memory_mb: number };
@@ -98,7 +105,7 @@ function remember(key: string, entry: CachedTests) {
 }
 
 /** Null when the tests could not be read: the caller answers "busy" then. */
-function cachedTests(contestId: string, idx: string, version: string, origin: string): Promise<ContestSpec | null> {
+function cachedTests(contestId: string, idx: string, version: string, origin: string): Promise<Prepared | null> {
   const key = `${contestId}:${idx}:${version}`;
   const hit = testsCache.get(key);
   if (hit && Date.now() - hit.at < TESTS_TTL_MS) {
@@ -106,36 +113,40 @@ function cachedTests(contestId: string, idx: string, version: string, origin: st
     return hit.spec;
   }
   const where = `contest_id=eq.${encodeURIComponent(contestId)}&idx=eq.${encodeURIComponent(idx)}`;
-  const cacheKey = new Request(`${origin}/__contest-tests/${contestId}/${encodeURIComponent(idx)}/${encodeURIComponent(version)}`);
+  const cacheKey = new Request(`${origin}/__contest-tests/v2/${contestId}/${encodeURIComponent(idx)}/${encodeURIComponent(version)}`);
   const entry: CachedTests = { at: Date.now(), bytes: 0, spec: Promise.resolve(null) };
   entry.spec = (async () => {
     const cache = sharedCache();
-    let body: string | null = null;
     try {
       const got = cache ? await cache.match(cacheKey) : undefined;
-      if (got) body = await got.text();
-    } catch { /* a cache miss is fine */ }
-    if (!body) {
-      const read = await readTestsFromDb(where);
-      if (!read) return null;
-      body = JSON.stringify(read);
-      if (cache) {
-        try {
-          await cache.put(cacheKey, new Response(body, {
-            headers: { "content-type": "application/json", "cache-control": `public, max-age=${SHARED_TTL_S}` },
-          }));
-        } catch { /* the next isolate reads Postgres; nothing worse */ }
+      if (got) {
+        const escaped = new Uint8Array(await got.arrayBuffer());
+        const count = Number(got.headers.get("x-count"));
+        const lim = JSON.parse(got.headers.get("x-limits") || "null") as Limits | null;
+        if (lim && count > 0) {
+          entry.bytes = escaped.length;
+          return { ...lim, prepared: { count, escaped } };
+        }
       }
+    } catch { /* a cache miss is fine */ }
+    const read = await readTestsFromDb(where);
+    if (!read) return null;
+    const prepared = prepareTests(read.tests.map((t) => ({ stdin: t.stdin, expected_output: t.expected })));
+    entry.bytes = prepared.escaped.length;
+    if (cache) {
+      try {
+        await cache.put(cacheKey, new Response(prepared.escaped, {
+          headers: {
+            "content-type": "application/octet-stream", "cache-control": `public, max-age=${SHARED_TTL_S}`,
+            "x-count": String(prepared.count), "x-limits": JSON.stringify(read.limits),
+          },
+        }));
+      } catch { /* the next isolate reads Postgres; nothing worse */ }
     }
-    entry.bytes = body.length;
-    const { limits, tests } = JSON.parse(body) as { limits: Limits; tests: Row[] };
-    return {
-      ok: true, time_limit_ms: limits.time_limit_ms, memory_mb: limits.memory_mb,
-      tests: tests.map((t) => ({ stdin: t.stdin, expected_output: t.expected })),
-    };
+    return { ...read.limits, prepared };
   })();
   remember(key, entry);
-  // A failed read is not worth keeping for five minutes.
+  // A failed read is not worth keeping.
   void entry.spec.then((s) => { if (!s) testsCache.delete(key); else remember(key, entry); }, () => testsCache.delete(key));
   return entry.spec;
 }
@@ -144,7 +155,7 @@ function cachedTests(contestId: string, idx: string, version: string, origin: st
    without needing contest_can_preview. "ask-rpc" means the case is unusual;
    "busy" means the gates passed but the tests could not be read, and asking
    the RPC (which reads the same megabytes, slower) would only add load. */
-async function fastContestSpec(problemKey: string, userId: string, origin: string): Promise<ContestSpec | "ask-rpc" | "busy"> {
+async function fastContestSpec(problemKey: string, userId: string, origin: string): Promise<Prepared | "ask-rpc" | "busy"> {
   const problem = (await selectAsService<{ contest_id: string; idx: string }[]>(
     `contest_problems?problem_key=eq.${encodeURIComponent(problemKey)}&select=contest_id,idx`))?.[0];
   if (!problem) return "ask-rpc";
@@ -249,16 +260,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Server band, bir necha soniyadan keyin qayta yuboring. / Server busy, please resubmit in a few seconds." },
         { status: 503, headers: { "retry-after": "10" } });
     }
-    let s: ContestSpec | null = fast === "ask-rpc" ? null : fast;
-    if (!s) {
+    if (fast !== "ask-rpc") {
+      judgeIt = (onProgress) => judgePrepared(fast.prepared, fast.time_limit_ms, fast.memory_mb, body.language, body.sourceCode, onProgress);
+    } else {
+      // The unusual cases (hidden, not started, the team): rare and few.
       const spec = await rpcAsService<ContestSpec | null>("contest_judge_spec", { p_key: problemId, p_user: userId });
       if (!spec.ok) return NextResponse.json({ error: spec.error }, { status: spec.error === "not_migrated" ? 501 : 502 });
       if (!spec.data) return NextResponse.json({ error: "Invalid submission" }, { status: 400 });
       if (!spec.data.ok) return NextResponse.json({ error: spec.data.reason || "forbidden" }, { status: 403 });
-      s = spec.data;
+      const tests = spec.data;
+      judgeIt = (onProgress) => judgeCases(tests.tests, tests.time_limit_ms, tests.memory_mb, body.language, body.sourceCode, onProgress);
     }
-    const tests = s;
-    judgeIt = (onProgress) => judgeCases(tests.tests, tests.time_limit_ms, tests.memory_mb, body.language, body.sourceCode, onProgress);
     save = (outcome) => recordContest(userId, problemId, body.language, body.sourceCode, outcome);
   } else {
     if (!isJudgeableProblem(problemId)) return NextResponse.json({ error: "Invalid submission" }, { status: 400 });

@@ -311,6 +311,62 @@ export function buildBatchSubmission(
 }
 
 /** A fresh signing key per job: 32 random bytes, hex. */
+/* ── Prepared tests ─────────────────────────────────────────────────────
+   A contest problem's tests can be 10 MB. Built the ordinary way, every
+   submission parsed them, wrote them into the job's stdin with
+   JSON.stringify, wrote that stdin into the request with JSON.stringify
+   again (escaping it a second time) and encoded the result as UTF-8: four
+   copies of 7-10 MB each, per submission. A burst of B submissions in the
+   2026-11-29 load test went over the Worker's memory limit ("Worker
+   exceeded resource limits", 1102), and every other request on that isolate,
+   the home page included, failed with it.
+
+   So the tests are turned once per problem into the exact bytes they occupy
+   in the request body: the stdin's "tests" array, escaped as a JSON string,
+   UTF-8 encoded. A submission builds its small head and tail around those
+   bytes in a Blob, and the tests are never parsed or copied as strings. */
+export type PreparedTests = { count: number; escaped: Uint8Array };
+type PlainTest = { stdin: string; expected_output: string };
+
+const escapeJson = (s: string) => JSON.stringify(s).slice(1, -1);
+
+export function prepareTests(tests: ReadonlyArray<PlainTest>): PreparedTests {
+  // The same shape buildBatchSubmission writes for a stored test.
+  const inner = JSON.stringify(tests.map((t) => ({ in: t.stdin, out: t.expected_output })));
+  return { count: tests.length, escaped: new TextEncoder().encode(escapeJson(inner)) };
+}
+
+/** The tests back as objects, for the rare per-test fallback. */
+export function unprepareTests(p: PreparedTests): PlainTest[] {
+  const inner = JSON.parse(`"${new TextDecoder().decode(p.escaped)}"`) as string;
+  return (JSON.parse(inner) as { in: string; out: string }[]).map((t) => ({ stdin: t.in, expected_output: t.out }));
+}
+
+/** The body of POST /submissions/batch for one multi-file job over prepared
+ *  tests: byte for byte what JSON.stringify({ submissions: [job] }) gives for
+ *  buildBatchSubmission(..., tests, ...). */
+export function preparedBatchBody(
+  language: BatchLanguage, sourceCode: string, prepared: PreparedTests, limits: BatchLimits, key: string,
+): Blob {
+  const job = buildBatchSubmission(language, sourceCode, [], limits, key);
+  const empty = '"tests":[]';
+  const cut = job.stdin.lastIndexOf(empty);
+  if (cut < 0) throw new Error("prepared tests: unexpected stdin shape");
+  const head = job.stdin.slice(0, cut) + '"tests":';
+  const tail = job.stdin.slice(cut + empty.length);
+  const MARK = "\u0001TESTS\u0001";
+  const outer = JSON.stringify({ submissions: [{ ...job, stdin: MARK }] });
+  const quoted = JSON.stringify(MARK);
+  const at = outer.indexOf(quoted);
+  if (at < 0) throw new Error("prepared tests: marker not found");
+  const enc = new TextEncoder();
+  return new Blob([
+    enc.encode(outer.slice(0, at) + '"' + escapeJson(head)),
+    prepared.escaped,
+    enc.encode(escapeJson(tail) + '"' + outer.slice(at + quoted.length)),
+  ], { type: "application/json" });
+}
+
 export function newBatchKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
