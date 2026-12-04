@@ -113,3 +113,32 @@ statement names what the input describes, what is being asked, and every
 definition the question leans on — the *task*, in full. What it still does not
 do is hint at the method: "compute the remainder as you go so nothing overflows"
 is a solution, and it belongs in the sample notes at most.
+
+## Independent answer oracles for problems 885–984
+
+`author-885.py` is the reproducible source for these 100 original bilingual
+problems (seed `20261204`). It computes expected answers independently in
+Python, using exhaustive checks on small cases and closed-form totals for
+selected full-bound cases. Every task has two explained samples and a C++
+reference solution plus a tested near miss. Its default output is the ten
+`batch-885.mjs` … `batch-975.mjs` authoring modules, not the application bank.
+To review a regeneration without overwriting the checked-in modules:
+
+```bash
+python3 author-885.py --output-dir /tmp/algoyol-problem-review
+```
+
+Each batch carries `oracleOutputs` alongside `testInputs`. Run the extra answer
+check from this directory:
+
+```bash
+node oraclecheck.mjs batch-885.mjs
+# Multiple batch filenames may be supplied in one call.
+```
+
+This compiles and runs the references and near misses through the normal
+validator, then compares every hidden-test output with its independent oracle.
+It does not modify the bank. Oracle outputs are authoring data only; the normal
+emitter keeps statements in `details.ts` and tests/solutions on the server.
+Migration `097_problem_bank_984.sql` adds only these 100 duel-pool rows and keeps
+the existing exclusion of geometry from duels.

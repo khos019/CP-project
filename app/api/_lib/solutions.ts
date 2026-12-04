@@ -11080,6 +11080,506 @@ int d1=cr(ax,ay,bx,by,px,py),d2=cr(bx,by,cx,cy,px,py),d3=cr(cx,cy,ax,ay,px,py);b
     // Keeping only the line with the smallest intercept forgets that slopes change which line is lowest; keeping only the most recent line ignores the earlier ones.
     wrong: [cpp(`int q;cin>>q;bool any=false;long long bk=0,bb=LLONG_MAX;while(q--){int t;cin>>t;if(t==1){long long k,b;cin>>k>>b;if(b<bb){bb=b;bk=k;}any=true;}else{long long x;cin>>x;if(!any)cout<<"EMPTY\\n";else cout<<bk*x+bb<<"\\n";}}`), cpp(`int q;cin>>q;bool any=false;long long lk=0,lb=0;while(q--){int t;cin>>t;if(t==1){cin>>lk>>lb;any=true;}else{long long x;cin>>x;if(!any)cout<<"EMPTY\\n";else cout<<lk*x+lb<<"\\n";}}`)],
   },
+  "math-next-strict-palindrome": {
+    solution: cpp(`int n;cin>>n;long long ans=n+1;while(true){string s=to_string(ans),t=s;reverse(t.begin(),t.end());if(s==t)break;++ans;}cout<<ans<<"\\n";`),
+    // Incorrectly allows the input itself.
+    wrong: [cpp(`int n;cin>>n;long long ans=n;while(true){string s=to_string(ans),t=s;reverse(t.begin(),t.end());if(s==t)break;++ans;}cout<<ans<<"\\n";`)],
+  },
+  "math-enclosing-prime-gap": {
+    solution: cpp(`int n;cin>>n;auto prime=[](int v){if(v<2)return false;for(int d=2;1LL*d*d<=v;++d)if(v%d==0)return false;return true;};int l=n,r=n;while(!prime(l))--l;while(!prime(r))++r;long long ans=r-l;cout<<ans<<"\\n";`),
+    // Excludes prime endpoints.
+    wrong: [cpp(`int n;cin>>n;auto prime=[](int v){if(v<2)return false;for(int d=2;1LL*d*d<=v;++d)if(v%d==0)return false;return true;};int l=max(2,n-1),r=n+1;while(!prime(l))--l;while(!prime(r))++r;long long ans=r-l;cout<<ans<<"\\n";`)],
+  },
+  "math-multiplicative-persistence": {
+    solution: cpp(`long long n;cin>>n;long long ans=0;while(n>=10){long long p=1;while(n){p*=n%10;n/=10;}n=p;++ans;}cout<<ans<<"\\n";`),
+    // Stops too early at ten.
+    wrong: [cpp(`long long n;cin>>n;long long ans=0;while(n>10){long long p=1;while(n){p*=n%10;n/=10;}n=p;++ans;}cout<<ans<<"\\n";`)],
+  },
+  "math-first-factorial-multiple": {
+    solution: cpp(`int n;cin>>n;long long ans=1,f=1;while(f%n){++ans;f=f*ans%n;}cout<<ans<<"\\n";`),
+    // Checks m rather than m factorial.
+    wrong: [cpp(`int n;cin>>n;long long ans=1,f=1;while(f%n){++ans;f=ans%n;}cout<<ans<<"\\n";`)],
+  },
+  "math-sum-gcd-with-n": {
+    solution: cpp(`int n;cin>>n;long long ans=0;for(int i=1;i<=n;++i)ans+=gcd(i,n);cout<<ans<<"\\n";`),
+    // Omits the final gcd(n,n).
+    wrong: [cpp(`int n;cin>>n;long long ans=0;for(int i=1;i<n;++i)ans+=gcd(i,n);cout<<ans<<"\\n";`)],
+  },
+  "math-inverse-composite-modulus": {
+    solution: cpp(`long long a,m;cin>>a>>m;long long ans=-1;for(long long x=0;x<m;++x)if(a*x%m==1){ans=x;break;}cout<<ans<<"\\n";`),
+    // Uses remainder zero instead of one.
+    wrong: [cpp(`long long a,m;cin>>a>>m;long long ans=-1;for(long long x=0;x<m;++x)if(a*x%m==0){ans=x;break;}cout<<ans<<"\\n";`)],
+  },
+  "math-proper-fractions-count": {
+    solution: cpp(`int n;cin>>n;long long ans=0;for(int b=2;b<=n;++b)for(int a=1;a<b;++a)if(gcd(a,b)==1)++ans;cout<<ans<<"\\n";`),
+    // Counts reducible representations rather than distinct rational values.
+    wrong: [cpp(`int n;cin>>n;long long ans=0;for(int b=2;b<=n;++b)for(int a=1;a<b;++a)if(gcd(a,b)!=1)++ans;cout<<ans<<"\\n";`)],
+  },
+  "math-least-with-k-divisors": {
+    solution: cpp(`int k;cin>>k;long long ans=1;while(true){int c=0;for(long long d=1;d*d<=ans;++d)if(ans%d==0)c+=(d*d==ans?1:2);if(c==k)break;++ans;}cout<<ans<<"\\n";`),
+    // Accepts more than the required divisor count.
+    wrong: [cpp(`int k;cin>>k;long long ans=1;while(true){int c=0;for(long long d=1;d*d<=ans;++d)if(ans%d==0)c+=(d*d==ans?1:2);if(c>=k)break;++ans;}cout<<ans<<"\\n";`)],
+  },
+  "math-kth-smooth-235": {
+    solution: cpp(`int n;cin>>n;set<long long>s{1};long long ans=1;while(n--){ans=*s.begin();s.erase(s.begin());for(int p:{2,3,5})s.insert(ans*p);}cout<<ans<<"\\n";`),
+    // Counts duplicate products as different values.
+    wrong: [cpp(`int n;cin>>n;multiset<long long>s{1};long long ans=1;while(n--){ans=*s.begin();s.erase(s.begin());for(int p:{2,3,5})s.insert(ans*p);}cout<<ans<<"\\n";`)],
+  },
+  "math-total-nonzero-digits": {
+    solution: cpp(`int n;cin>>n;long long ans=0;for(int i=1;i<=n;++i)for(int x=i;x;x/=10)ans+=(x%10!=0);cout<<ans<<"\\n";`),
+    // Counts zero digits instead.
+    wrong: [cpp(`int n;cin>>n;long long ans=0;for(int i=1;i<=n;++i)for(int x=i;x;x/=10)ans+=(x%10==0);cout<<ans<<"\\n";`)],
+  },
+  "str-longest-all-frequencies-at-least-k": {
+    solution: cpp(`string s;int k;cin>>s>>k;long long ans=0;for(int l=0;l<(int)s.size();++l){int c[26]={};for(int r=l;r<(int)s.size();++r){c[s[r]-97]++;bool ok=true;for(int x:c)if(x>0&&x<k)ok=false;if(ok)ans=max(ans,1LL*(r-l+1));}}cout<<ans<<"\\n";`),
+    // Requires strictly more than k occurrences.
+    wrong: [cpp(`string s;int k;cin>>s>>k;long long ans=0;for(int l=0;l<(int)s.size();++l){int c[26]={};for(int r=l;r<(int)s.size();++r){c[s[r]-97]++;bool ok=true;for(int x:c)if(x>0&&x<=k)ok=false;if(ok)ans=max(ans,1LL*(r-l+1));}}cout<<ans<<"\\n";`)],
+  },
+  "str-alternating-triples-count": {
+    solution: cpp(`string s;cin>>s;long long left[2]={},right[2]={};for(char c:s)right[c-48]++;long long ans=0;for(char c:s){int b=c-48;right[b]--;ans+=left[1-b]*right[1-b];left[b]++;}cout<<ans<<"\\n";`),
+    // Counts triples with all characters equal.
+    wrong: [cpp(`string s;cin>>s;long long left[2]={},right[2]={};for(char c:s)right[c-48]++;long long ans=0;for(char c:s){int b=c-48;right[b]--;ans+=left[b]*right[b];left[b]++;}cout<<ans<<"\\n";`)],
+  },
+  "str-balanced-cyclic-starts": {
+    solution: cpp(`string s;cin>>s;long long ans=0;int n=s.size();for(int i=0;i<n;++i){int b=0;bool ok=true;for(int j=0;j<n;++j){b+=(s[(i+j)%n]=='('?1:-1);if(b<0)ok=false;}if(ok&&b==0)ans++;}cout<<ans<<"\\n";`),
+    // Ignores negative prefix balance.
+    wrong: [cpp(`string s;cin>>s;long long ans=0;int n=s.size();for(int i=0;i<n;++i){int b=0;bool ok=true;for(int j=0;j<n;++j){b+=(s[(i+j)%n]=='('?1:-1);if(b<0)ok=false;}if(b==0)ans++;}cout<<ans<<"\\n";`)],
+  },
+  "str-min-prepend-palindrome": {
+    solution: cpp(`string s;cin>>s;int k=s.size();for(;;--k){string t=s.substr(0,k),u=t;reverse(u.begin(),u.end());if(t==u)break;}long long ans=s.size()-k;cout<<ans<<"\\n";`),
+    // Finds an append solution instead of a prepend solution.
+    wrong: [cpp(`string s;cin>>s;int k=s.size();for(;;--k){string t=s.substr(s.size()-k),u=t;reverse(u.begin(),u.end());if(t==u)break;}long long ans=s.size()-k;cout<<ans<<"\\n";`)],
+  },
+  "str-exact-k-of-both-bits": {
+    solution: cpp(`string s;int k;cin>>s>>k;long long ans=0;for(int i=0;i+2*k<=(int)s.size();++i){int z=0;for(int j=i;j<i+2*k;++j)z+=s[j]=='0';if(z==k)ans++;}cout<<ans<<"\\n";`),
+    // Omits a window ending at the last character.
+    wrong: [cpp(`string s;int k;cin>>s>>k;long long ans=0;for(int i=0;i+2*k<(int)s.size();++i){int z=0;for(int j=i;j<i+2*k;++j)z+=s[j]=='0';if(z==k)ans++;}cout<<ans<<"\\n";`)],
+  },
+  "str-sum-single-occurrences": {
+    solution: cpp(`string s;cin>>s;long long ans=0;for(int i=0;i<(int)s.size();++i){int c[26]={};for(int j=i;j<(int)s.size();++j){c[s[j]-97]++;for(int x:c)ans+=(x==1);}}cout<<ans<<"\\n";`),
+    // Counts distinct letters rather than letters occurring once.
+    wrong: [cpp(`string s;cin>>s;long long ans=0;for(int i=0;i<(int)s.size();++i){int c[26]={};for(int j=i;j<(int)s.size();++j){c[s[j]-97]++;for(int x:c)ans+=(x>0);}}cout<<ans<<"\\n";`)],
+  },
+  "str-binary-adjacent-swap-distance": {
+    solution: cpp(`string a,b;cin>>a>>b;vector<int>x,y;for(int i=0;i<(int)a.size();++i){if(a[i]=='1')x.push_back(i);if(b[i]=='1')y.push_back(i);}long long ans=0;if(x.size()!=y.size())ans=-1;else for(int i=0;i<(int)x.size();++i)ans+=abs(x[i]-y[i]);cout<<ans<<"\\n";`),
+    // Counts displaced ones instead of their travel distance.
+    wrong: [cpp(`string a,b;cin>>a>>b;vector<int>x,y;for(int i=0;i<(int)a.size();++i){if(a[i]=='1')x.push_back(i);if(b[i]=='1')y.push_back(i);}long long ans=0;if(x.size()!=y.size())ans=-1;else for(int i=0;i<(int)x.size();++i)ans+=(x[i]!=y[i]);cout<<ans<<"\\n";`)],
+  },
+  "str-distinct-canonical-binary-subsequences": {
+    solution: cpp(`string s;cin>>s;long long a=0,b=0,z=0,M=1000000007;for(char c:s){if(c=='1')b=(a+b+1)%M;else{a=(a+b)%M;z=1;}}long long ans=(a+b+z)%M;cout<<ans<<"\\n";`),
+    // Counts the string zero more than once.
+    wrong: [cpp(`string s;cin>>s;long long a=0,b=0,z=0,M=1000000007;for(char c:s){if(c=='1')b=(a+b+1)%M;else{a=(a+b)%M;z++;}}long long ans=(a+b+z)%M;cout<<ans<<"\\n";`)],
+  },
+  "str-longest-disjoint-border": {
+    solution: cpp(`string s;cin>>s;long long ans=0;for(int k=1;2*k<=(int)s.size();++k)if(s.substr(0,k)==s.substr(s.size()-k))ans=k;cout<<ans<<"\\n";`),
+    // Allows overlapping borders.
+    wrong: [cpp(`string s;cin>>s;long long ans=0;for(int k=1;k<=(int)s.size();++k)if(s.substr(0,k)==s.substr(s.size()-k))ans=k;cout<<ans<<"\\n";`)],
+  },
+  "str-max-equal-bit-pieces": {
+    solution: cpp(`string s;cin>>s;long long ans=0;int b=0;for(char c:s){b+=(c=='1'?1:-1);if(b==0)ans++;}if(b!=0)ans=-1;cout<<ans<<"\\n";`),
+    // Reports zero instead of impossible.
+    wrong: [cpp(`string s;cin>>s;long long ans=0;int b=0;for(char c:s){b+=(c=='1'?1:-1);if(b==0)ans++;}if(b!=0)ans=0;cout<<ans<<"\\n";`)],
+  },
+  "prefix-longest-majority-tiring": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){int b=0;for(int r=l;r<n;++r){b+=(a[r]>8?1:-1);if(b>0)ans=max(ans,1LL*(r-l+1));}}cout<<ans<<"\\n";`),
+    // Accepts ties between tiring and other days.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){int b=0;for(int r=l;r<n;++r){b+=(a[r]>8?1:-1);if(b>=0)ans=max(ans,1LL*(r-l+1));}}cout<<ans<<"\\n";`)],
+  },
+  "stack-sum-subarray-spreads": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){long long mn=a[l],mx=a[l];for(int r=l;r<n;++r){mn=min(mn,a[r]);mx=max(mx,a[r]);ans+=mx-mn;}}cout<<ans<<"\\n";`),
+    // Adds maxima without subtracting minima.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){long long mn=a[l],mx=a[l];for(int r=l;r<n;++r){mn=min(mn,a[r]);mx=max(mx,a[r]);ans+=mx;}}cout<<ans<<"\\n";`)],
+  },
+  "deque-shortest-signed-sum-at-least": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=n+1;for(int l=0;l<n;++l){long long s=0;for(int r=l;r<n;++r){s+=a[r];if(s>=k)ans=min(ans,1LL*(r-l+1));}}if(ans==n+1)ans=-1;cout<<ans<<"\\n";`),
+    // Rejects sums equal to the threshold.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=n+1;for(int l=0;l<n;++l){long long s=0;for(int r=l;r<n;++r){s+=a[r];if(s>k)ans=min(ans,1LL*(r-l+1));}}if(ans==n+1)ans=-1;cout<<ans<<"\\n";`)],
+  },
+  "sort-important-reverse-pairs": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int i=0;i<n;++i)for(int j=i+1;j<n;++j)ans+=(a[i]>2*a[j]);cout<<ans<<"\\n";`),
+    // Includes equality with twice the second value.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int i=0;i<n;++i)for(int j=i+1;j<n;++j)ans+=(a[i]>=2*a[j]);cout<<ans<<"\\n";`)],
+  },
+  "sort-maximum-independent-chunks": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;vector<long long>b=a;sort(b.begin(),b.end());map<long long,int>d;for(int i=0;i<n;++i){if(++d[a[i]]==0)d.erase(a[i]);if(--d[b[i]]==0)d.erase(b[i]);if(d.empty())ans++;}cout<<ans<<"\\n";`),
+    // Checks only the current element instead of the full prefix multiset.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;vector<long long>b=a;sort(b.begin(),b.end());map<long long,int>d;for(int i=0;i<n;++i){if(++d[a[i]]==0)d.erase(a[i]);if(--d[b[i]]==0)d.erase(b[i]);if(a[i]==b[i])ans++;}cout<<ans<<"\\n";`)],
+  },
+  "tp-remove-one-interval-for-sorted": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=n;for(int l=0;l<=n;++l)for(int r=l;r<=n;++r){bool ok=true;long long last=LLONG_MIN;for(int i=0;i<n;++i)if(i<l||i>=r){if(a[i]<last)ok=false;last=a[i];}if(ok)ans=min(ans,1LL*(r-l));}cout<<ans<<"\\n";`),
+    // Incorrectly requires strict increase.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=n;for(int l=0;l<=n;++l)for(int r=l;r<=n;++r){bool ok=true;long long last=LLONG_MIN;for(int i=0;i<n;++i)if(i<l||i>=r){if(a[i]<=last)ok=false;last=a[i];}if(ok)ans=min(ans,1LL*(r-l));}cout<<ans<<"\\n";`)],
+  },
+  "prefix-count-lower-median-k": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){vector<long long>b;for(int r=l;r<n;++r){b.insert(lower_bound(b.begin(),b.end(),a[r]),a[r]);ans+=(b[(b.size()-1)/2]==k);}}cout<<ans<<"\\n";`),
+    // Uses the upper median for even lengths.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){vector<long long>b;for(int r=l;r<n;++r){b.insert(lower_bound(b.begin(),b.end(),a[r]),a[r]);ans+=(b[b.size()/2]==k);}}cout<<ans<<"\\n";`)],
+  },
+  "bit-count-subarray-and-equal": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){long long v=a[l];for(int r=l;r<n;++r){v&=a[r];ans+=(v==k);}}cout<<ans<<"\\n";`),
+    // Uses OR instead of AND.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){long long v=a[l];for(int r=l;r<n;++r){v|=a[r];ans+=(v==k);}}cout<<ans<<"\\n";`)],
+  },
+  "bt-closest-subset-total": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=LLONG_MAX;for(int m=0;m<(1<<n);++m){long long s=0;for(int i=0;i<n;++i)if(m>>i&1)s+=a[i];ans=min(ans,llabs(s-k));}cout<<ans<<"\\n";`),
+    // Forbids the empty subset.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=LLONG_MAX;for(int m=1;m<(1<<n);++m){long long s=0;for(int i=0;i<n;++i)if(m>>i&1)s+=a[i];ans=min(ans,llabs(s-k));}cout<<ans<<"\\n";`)],
+  },
+  "tp-exactly-k-odd-elements": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){int c=0;for(int r=l;r<n;++r){c+=a[r]%2!=0;ans+=(c==k);}}cout<<ans<<"\\n";`),
+    // Counts at most k odd entries instead of exactly k.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int l=0;l<n;++l){int c=0;for(int r=l;r<n;++r){c+=a[r]%2!=0;ans+=(c<=k);}}cout<<ans<<"\\n";`)],
+  },
+  "graph-eventual-safe-count": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);}vector<int>d(n);function<bool(int)>dfs=[&](int u){if(d[u])return d[u]==2;d[u]=1;for(int v:g[u])if(!dfs(v))return false;d[u]=2;return true;};long long ans=0;for(int i=0;i<n;++i)ans+=dfs(i);cout<<ans<<"\\n";`),
+    // Treats a back edge into the recursion stack as safe.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);}vector<int>d(n);function<bool(int)>dfs=[&](int u){if(d[u])return d[u]!=0;d[u]=1;for(int v:g[u])if(!dfs(v))return false;d[u]=2;return true;};long long ans=0;for(int i=0;i<n;++i)ans+=dfs(i);cout<<ans<<"\\n";`)],
+  },
+  "graph-shortest-directed-cycle": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);}long long ans=1000000;for(int s=0;s<n;++s){vector<int>d(n,-1);queue<int>q;d[s]=0;q.push(s);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u]){if(v==s)ans=min(ans,1LL*d[u]+1);if(d[v]<0){d[v]=d[u]+1;q.push(v);}}}}if(ans==1000000)ans=-1;cout<<ans<<"\\n";`),
+    // Forgets the closing edge of a cycle.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);}long long ans=1000000;for(int s=0;s<n;++s){vector<int>d(n,-1);queue<int>q;d[s]=0;q.push(s);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u]){if(v==s)ans=min(ans,1LL*d[u]);if(d[v]<0){d[v]=d[u]+1;q.push(v);}}}}if(ans==1000000)ans=-1;cout<<ans<<"\\n";`)],
+  },
+  "graph-complete-components": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}vector<int>vis(n);long long ans=0;for(int s=0;s<n;++s)if(!vis[s]){vector<int>st{s};vis[s]=1;long long c=0,e=0;while(!st.empty()){int u=st.back();st.pop_back();c++;e+=g[u].size();for(int v:g[u])if(!vis[v]){vis[v]=1;st.push_back(v);}}if(e==c*(c-1))ans++;}cout<<ans<<"\\n";`),
+    // Counts trees rather than complete components.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}vector<int>vis(n);long long ans=0;for(int s=0;s<n;++s)if(!vis[s]){vector<int>st{s};vis[s]=1;long long c=0,e=0;while(!st.empty()){int u=st.back();st.pop_back();c++;e+=g[u].size();for(int v:g[u])if(!vis[v]){vis[v]=1;st.push_back(v);}}if(e==2*(c-1))ans++;}cout<<ans<<"\\n";`)],
+  },
+  "graph-functional-closest-meeting": {
+    solution: cpp(`int n;cin>>n;vector<int>a(n+1);for(int i=1;i<=n;++i)cin>>a[i];int x,y;cin>>x>>y;auto walk=[&](int s){vector<int>d(n+1,-1);int k=0;while(s&&d[s]<0){d[s]=k++;s=a[s];}return d;};auto d=walk(x),e=walk(y);long long ans=-1,best=LLONG_MAX;for(int i=1;i<=n;++i)if(d[i]>=0&&e[i]>=0){long long z=max(d[i],e[i]);if(z<best){best=z;ans=i;}}cout<<ans<<"\\n";`),
+    // Minimizes total distance rather than the larger distance.
+    wrong: [cpp(`int n;cin>>n;vector<int>a(n+1);for(int i=1;i<=n;++i)cin>>a[i];int x,y;cin>>x>>y;auto walk=[&](int s){vector<int>d(n+1,-1);int k=0;while(s&&d[s]<0){d[s]=k++;s=a[s];}return d;};auto d=walk(x),e=walk(y);long long ans=-1,best=LLONG_MAX;for(int i=1;i<=n;++i)if(d[i]>=0&&e[i]>=0){long long z=d[i]+e[i];if(z<best){best=z;ans=i;}}cout<<ans<<"\\n";`)],
+  },
+  "graph-alternating-edge-reachability": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<pair<int,int>>>g(n);while(m--){int u,v,c;cin>>u>>v>>c;g[u-1].emplace_back(v-1,c);}vector<array<int,2>>vis(n);queue<pair<int,int>>q;vis[0]={1,1};q.emplace(0,0);q.emplace(0,1);while(!q.empty()){auto [u,c]=q.front();q.pop();for(auto [v,b]:g[u])if(b!=c&&!vis[v][b]){vis[v][b]=1;q.emplace(v,b);}}long long ans=0;for(auto x:vis)ans+=(x[0]||x[1]);cout<<ans<<"\\n";`),
+    // Ignores the alternating-colour restriction.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<pair<int,int>>>g(n);while(m--){int u,v,c;cin>>u>>v>>c;g[u-1].emplace_back(v-1,c);}vector<array<int,2>>vis(n);queue<pair<int,int>>q;vis[0]={1,1};q.emplace(0,0);q.emplace(0,1);while(!q.empty()){auto [u,c]=q.front();q.pop();for(auto [v,b]:g[u])if(!vis[v][b]){vis[v][b]=1;q.emplace(v,b);}}long long ans=0;for(auto x:vis)ans+=(x[0]||x[1]);cout<<ans<<"\\n";`)],
+  },
+  "bt-count-connected-vertex-subsets": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}long long ans=0;for(int mask=1;mask<(1<<n);++mask){int s=__builtin_ctz((unsigned)mask),seen=1<<s;vector<int>st{s};while(!st.empty()){int u=st.back();st.pop_back();for(int v:g[u])if((mask>>v&1)&&!(seen>>v&1)){seen|=1<<v;st.push_back(v);}}ans+=(seen==mask);}cout<<ans<<"\\n";`),
+    // Omits single-vertex connected sets.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}long long ans=0;for(int mask=1;mask<(1<<n);++mask){int s=__builtin_ctz((unsigned)mask),seen=1<<s;vector<int>st{s};while(!st.empty()){int u=st.back();st.pop_back();for(int v:g[u])if((mask>>v&1)&&!(seen>>v&1)){seen|=1<<v;st.push_back(v);}}ans+=(__builtin_popcount((unsigned)mask)>1&&seen==mask);}cout<<ans<<"\\n";`)],
+  },
+  "graph-shortest-cycle-through-one": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}long long ans=1000000;for(int ban:g[0]){vector<int>d(n,-1);queue<int>q;d[0]=0;q.push(0);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u]){if((u==0&&v==ban)||(u==ban&&v==0))continue;if(d[v]<0){d[v]=d[u]+1;q.push(v);}}}if(d[ban]>=0)ans=min(ans,1LL*d[ban]+1);}if(ans==1000000)ans=-1;cout<<ans<<"\\n";`),
+    // Forgets to restore the excluded closing edge.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}long long ans=1000000;for(int ban:g[0]){vector<int>d(n,-1);queue<int>q;d[0]=0;q.push(0);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u]){if((u==0&&v==ban)||(u==ban&&v==0))continue;if(d[v]<0){d[v]=d[u]+1;q.push(v);}}}if(d[ban]>=0)ans=min(ans,1LL*d[ban]);}if(ans==1000000)ans=-1;cout<<ans<<"\\n";`)],
+  },
+  "graph-widest-capacity-path": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<long long>>d(n,vector<long long>(n));while(m--){int u,v;long long w;cin>>u>>v>>w;d[u-1][v-1]=d[v-1][u-1]=w;}for(int k=0;k<n;++k)for(int i=0;i<n;++i)for(int j=0;j<n;++j)d[i][j]=max(d[i][j],min(d[i][k],d[k][j]));long long ans=d[0][n-1];if(!ans)ans=-1;cout<<ans<<"\\n";`),
+    // Combines segments using the strongest edge instead of the weakest.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<long long>>d(n,vector<long long>(n));while(m--){int u,v;long long w;cin>>u>>v>>w;d[u-1][v-1]=d[v-1][u-1]=w;}for(int k=0;k<n;++k)for(int i=0;i<n;++i)for(int j=0;j<n;++j)d[i][j]=max(d[i][j],max(d[i][k],d[k][j]));long long ans=d[0][n-1];if(!ans)ans=-1;cout<<ans<<"\\n";`)],
+  },
+  "bt-directed-hamiltonian-cycles": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);}long long ans=0;if(n>=2){vector<vector<int>>dp(1<<n,vector<int>(n));dp[1][0]=1;for(int mask=1;mask<(1<<n);++mask)for(int u=0;u<n;++u)if(dp[mask][u])for(int v:g[u])if(!(mask>>v&1))dp[mask|1<<v][v]+=dp[mask][u];for(auto [u,v]:es)if(v==0)ans+=dp[(1<<n)-1][u];}cout<<ans<<"\\n";`),
+    // Uses the wrong direction for the closing edge.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);}long long ans=0;if(n>=2){vector<vector<int>>dp(1<<n,vector<int>(n));dp[1][0]=1;for(int mask=1;mask<(1<<n);++mask)for(int u=0;u<n;++u)if(dp[mask][u])for(int v:g[u])if(!(mask>>v&1))dp[mask|1<<v][v]+=dp[mask][u];for(auto [u,v]:es)if(u==0)ans+=dp[(1<<n)-1][u];}cout<<ans<<"\\n";`)],
+  },
+  "graph-nonadjacent-equal-degree-pairs": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}vector<vector<bool>>adj(n,vector<bool>(n));for(auto [u,v]:es)adj[u][v]=adj[v][u]=true;long long ans=0;for(int u=0;u<n;++u)for(int v=u+1;v<n;++v)if(g[u].size()==g[v].size()&&!adj[u][v])ans++;cout<<ans<<"\\n";`),
+    // Counts adjacent pairs instead of nonadjacent pairs.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}vector<vector<bool>>adj(n,vector<bool>(n));for(auto [u,v]:es)adj[u][v]=adj[v][u]=true;long long ans=0;for(int u=0;u<n;++u)for(int v=u+1;v<n;++v)if(g[u].size()==g[v].size()&&adj[u][v])ans++;cout<<ans<<"\\n";`)],
+  },
+  "tree-weighted-squared-distance-sum": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;for(int s=0;s<n;++s){vector<int>d(n,-1);queue<int>q;d[s]=0;q.push(s);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u])if(d[v]<0){d[v]=d[u]+1;q.push(v);}}for(int t=s+1;t<n;++t)ans+=a[s]*a[t]*d[t]*d[t];}cout<<ans<<"\\n";`),
+    // Uses distance instead of squared distance.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;for(int s=0;s<n;++s){vector<int>d(n,-1);queue<int>q;d[s]=0;q.push(s);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u])if(d[v]<0){d[v]=d[u]+1;q.push(v);}}for(int t=s+1;t<n;++t)ans+=a[s]*a[t]*d[t];}cout<<ans<<"\\n";`)],
+  },
+  "tree-maximum-product-after-cut": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long total=accumulate(a.begin(),a.end(),0LL),ans=0;function<long long(int,int)>dfs=[&](int u,int p){long long s=a[u];for(int v:g[u])if(v!=p)s+=dfs(v,u);if(p!=-1)ans=max(ans,s*(total-s));return s;};dfs(0,-1);cout<<ans<<"\\n";`),
+    // Does not subtract the detached component from the other side.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long total=accumulate(a.begin(),a.end(),0LL),ans=0;function<long long(int,int)>dfs=[&](int u,int p){long long s=a[u];for(int v:g[u])if(v!=p)s+=dfs(v,u);if(p!=-1)ans=max(ans,s*total);return s;};dfs(0,-1);cout<<ans<<"\\n";`)],
+  },
+  "bt-even-weight-small-diameter-subtrees": {
+    solution: cpp(`int n;int k;cin>>n>>k;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}vector<vector<int>>d(n,vector<int>(n,-1));for(int s=0;s<n;++s){queue<int>q;d[s][s]=0;q.push(s);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u])if(d[s][v]<0){d[s][v]=d[s][u]+1;q.push(v);}}}long long ans=0;for(int m=1;m<(1<<n);++m){int cnt=0,e=0;long long sum=0;bool ok=true;for(int u=0;u<n;++u)if(m>>u&1){cnt++;sum+=a[u];for(int v:g[u])e+=(m>>v&1);for(int v=u+1;v<n;++v)if((m>>v&1)&&d[u][v]>k)ok=false;}if(ok&&e==2*(cnt-1)&&sum%2==0)ans++;}cout<<ans<<"\\n";`),
+    // Rejects a diameter equal to the bound.
+    wrong: [cpp(`int n;int k;cin>>n>>k;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}vector<vector<int>>d(n,vector<int>(n,-1));for(int s=0;s<n;++s){queue<int>q;d[s][s]=0;q.push(s);while(!q.empty()){int u=q.front();q.pop();for(int v:g[u])if(d[s][v]<0){d[s][v]=d[s][u]+1;q.push(v);}}}long long ans=0;for(int m=1;m<(1<<n);++m){int cnt=0,e=0;long long sum=0;bool ok=true;for(int u=0;u<n;++u)if(m>>u&1){cnt++;sum+=a[u];for(int v:g[u])e+=(m>>v&1);for(int v=u+1;v<n;++v)if((m>>v&1)&&d[u][v]>=k)ok=false;}if(ok&&e==2*(cnt-1)&&sum%2==0)ans++;}cout<<ans<<"\\n";`)],
+  },
+  "tree-min-cost-dominating-set": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=LLONG_MAX;for(int m=0;m<(1<<n);++m){bool ok=true;long long c=0;for(int u=0;u<n;++u){if(m>>u&1)c+=a[u];else{bool hit=false;for(int v:g[u])if(m>>v&1)hit=true;if(!hit)ok=false;}}if(ok)ans=min(ans,c);}cout<<ans<<"\\n";`),
+    // Treats an unselected neighbour as a watcher.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=LLONG_MAX;for(int m=0;m<(1<<n);++m){bool ok=true;long long c=0;for(int u=0;u<n;++u){if(m>>u&1)c+=a[u];else{bool hit=false;for(int v:g[u])if(!(m>>v&1))hit=true;if(!hit)ok=false;}}if(ok)ans=min(ans,c);}cout<<ans<<"\\n";`)],
+  },
+  "tree-marked-round-trip": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;function<bool(int,int)>dfs=[&](int u,int p){bool has=a[u];for(int v:g[u])if(v!=p&&dfs(v,u)){ans+=2;has=true;}return has;};dfs(0,-1);cout<<ans<<"\\n";`),
+    // Forgets the return trip.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;function<bool(int,int)>dfs=[&](int u,int p){bool has=a[u];for(int v:g[u])if(v!=p&&dfs(v,u)){ans++;has=true;}return has;};dfs(0,-1);cout<<ans<<"\\n";`)],
+  },
+  "tree-count-zero-xor-vertex-paths": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;for(int s=0;s<n;++s){function<void(int,int,long long)>dfs=[&](int u,int p,long long x){x^=a[u];if(u>=s&&x==0)ans++;for(int v:g[u])if(v!=p)dfs(v,u,x);};dfs(s,-1,0);}cout<<ans<<"\\n";`),
+    // Omits single-vertex paths.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;for(int s=0;s<n;++s){function<void(int,int,long long)>dfs=[&](int u,int p,long long x){x^=a[u];if(u>s&&x==0)ans++;for(int v:g[u])if(v!=p)dfs(v,u,x);};dfs(s,-1,0);}cout<<ans<<"\\n";`)],
+  },
+  "tree-sum-root-path-gcd": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;function<void(int,int,long long)>dfs=[&](int u,int p,long long x){x=gcd(x,a[u]);ans+=x;for(int v:g[u])if(v!=p)dfs(v,u,x);};dfs(0,-1,0);cout<<ans<<"\\n";`),
+    // Ignores the earlier vertices of the root path.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;function<void(int,int,long long)>dfs=[&](int u,int p,long long x){x=a[u];ans+=x;for(int v:g[u])if(v!=p)dfs(v,u,x);};dfs(0,-1,0);cout<<ans<<"\\n";`)],
+  },
+  "tree-same-colour-even-leaf-pairs": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;vector<int>dep(n);function<void(int,int)>dfs=[&](int u,int p){for(int v:g[u])if(v!=p){dep[v]=dep[u]+1;dfs(v,u);}};dfs(0,-1);for(int u=0;u<n;++u)for(int v=u+1;v<n;++v)if(g[u].size()<=1&&g[v].size()<=1&&a[u]==a[v]&&(dep[u]+dep[v])%2==0)ans++;cout<<ans<<"\\n";`),
+    // Counts odd distances instead of even distances.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;vector<int>dep(n);function<void(int,int)>dfs=[&](int u,int p){for(int v:g[u])if(v!=p){dep[v]=dep[u]+1;dfs(v,u);}};dfs(0,-1);for(int u=0;u<n;++u)for(int v=u+1;v<n;++v)if(g[u].size()<=1&&g[v].size()<=1&&a[u]==a[v]&&(dep[u]+dep[v])%2==1)ans++;cout<<ans<<"\\n";`)],
+  },
+  "tree-longest-single-colour-path": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;function<int(int,int)>dfs=[&](int u,int p){int first=0,second=0;for(int v:g[u])if(v!=p){int z=dfs(v,u)+1;if(a[v]!=a[u])continue;if(z>first){second=first;first=z;}else second=max(second,z);}ans=max(ans,1LL*(first+second));return first;};dfs(0,-1);cout<<ans<<"\\n";`),
+    // Ignores paths joining two branches.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=0;function<int(int,int)>dfs=[&](int u,int p){int first=0,second=0;for(int v:g[u])if(v!=p){int z=dfs(v,u)+1;if(a[v]!=a[u])continue;if(z>first){second=first;first=z;}else second=max(second,z);}ans=max(ans,1LL*(first));return first;};dfs(0,-1);cout<<ans<<"\\n";`)],
+  },
+  "tree-centre-of-marked-vertices": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=n;for(int s=0;s<n;++s){vector<int>d(n,-1);queue<int>q;d[s]=0;q.push(s);int far=0;while(!q.empty()){int u=q.front();q.pop();if(a[u])far=max(far,d[u]);for(int v:g[u])if(d[v]<0){d[v]=d[u]+1;q.push(v);}}ans=min(ans,1LL*far);}cout<<ans<<"\\n";`),
+    // Chooses the worst centre instead of the best.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto&x:a)cin>>x;vector<vector<int>>g(n);for(int i=1;i<n;++i){int u,v;cin>>u>>v;--u;--v;g[u].push_back(v);g[v].push_back(u);}long long ans=n;for(int s=0;s<n;++s){vector<int>d(n,-1);queue<int>q;d[s]=0;q.push(s);int far=0;while(!q.empty()){int u=q.front();q.pop();if(a[u])far=max(far,d[u]);for(int v:g[u])if(d[v]<0){d[v]=d[u]+1;q.push(v);}}ans=max(ans,1LL*far);}cout<<ans<<"\\n";`)],
+  },
+  "dp-burst-balloon-order": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;a.insert(a.begin(),1);a.push_back(1);vector<vector<long long>>d(n+2,vector<long long>(n+2));for(int len=1;len<=n;++len)for(int l=1;l+len-1<=n;++l){int r=l+len-1;for(int k=l;k<=r;++k)d[l][r]=max(d[l][r],d[l][k-1]+d[k+1][r]+a[l-1]*a[k]*a[r+1]);}long long ans=d[1][n];cout<<ans<<"\\n";`),
+    // Omits the neighbouring multipliers.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;a.insert(a.begin(),1);a.push_back(1);vector<vector<long long>>d(n+2,vector<long long>(n+2));for(int len=1;len<=n;++len)for(int l=1;l+len-1<=n;++l){int r=l+len-1;for(int k=l;k<=r;++k)d[l][r]=max(d[l][r],d[l][k-1]+d[k+1][r]+a[k]);}long long ans=d[1][n];cout<<ans<<"\\n";`)],
+  },
+  "dp-overwriting-letter-printer": {
+    solution: cpp(`string s;cin>>s;int n=s.size();vector<vector<int>>d(n,vector<int>(n));for(int i=n-1;i>=0;--i){d[i][i]=1;for(int j=i+1;j<n;++j){d[i][j]=1+d[i+1][j];for(int k=i+1;k<=j;++k)if(s[k]==s[i])d[i][j]=min(d[i][j],(k==i+1?0:d[i+1][k-1])+d[k][j]);}}long long ans=d[0][n-1];cout<<ans<<"\\n";`),
+    // Merges operations for unequal letters.
+    wrong: [cpp(`string s;cin>>s;int n=s.size();vector<vector<int>>d(n,vector<int>(n));for(int i=n-1;i>=0;--i){d[i][i]=1;for(int j=i+1;j<n;++j){d[i][j]=1+d[i+1][j];for(int k=i+1;k<=j;++k)if(s[k]!=s[i])d[i][j]=min(d[i][j],(k==i+1?0:d[i+1][k-1])+d[k][j]);}}long long ans=d[0][n-1];cout<<ans<<"\\n";`)],
+  },
+  "dp-cut-stick-minimum-cost": {
+    solution: cpp(`int L,n;cin>>L>>n;vector<int>a(n+2);a[0]=0;a[n+1]=L;for(int i=1;i<=n;++i)cin>>a[i];sort(a.begin(),a.end());vector<vector<long long>>d(n+2,vector<long long>(n+2));for(int len=2;len<n+2;++len)for(int i=0;i+len<n+2;++i){int j=i+len;d[i][j]=LLONG_MAX;for(int k=i+1;k<j;++k)d[i][j]=min(d[i][j],d[i][k]+d[k][j]+a[j]-a[i]);}long long ans=d[0][n+1];cout<<ans<<"\\n";`),
+    // Charges the original length for every cut.
+    wrong: [cpp(`int L,n;cin>>L>>n;vector<int>a(n+2);a[0]=0;a[n+1]=L;for(int i=1;i<=n;++i)cin>>a[i];sort(a.begin(),a.end());vector<vector<long long>>d(n+2,vector<long long>(n+2));for(int len=2;len<n+2;++len)for(int i=0;i+len<n+2;++i){int j=i+len;d[i][j]=LLONG_MAX;for(int k=i+1;k<j;++k)d[i][j]=min(d[i][j],d[i][k]+d[k][j]+L);}long long ans=d[0][n+1];cout<<ans<<"\\n";`)],
+  },
+  "dp-vowels-with-successor-rules": {
+    solution: cpp(`int n;cin>>n;const long long M=1000000007;array<long long,5>d{1,1,1,1,1};for(int i=1;i<n;++i)d={(d[1]+d[2]+d[4])%M,(d[0]+d[2])%M,(d[1]+d[3])%M,d[2]%M,(d[2]+d[3])%M};long long ans=accumulate(d.begin(),d.end(),0LL)%M;cout<<ans<<"\\n";`),
+    // Uses length n+1 instead of n.
+    wrong: [cpp(`int n;cin>>n;const long long M=1000000007;array<long long,5>d{1,1,1,1,1};for(int i=0;i<n;++i)d={(d[1]+d[2]+d[4])%M,(d[0]+d[2])%M,(d[1]+d[3])%M,d[2]%M,(d[2]+d[3])%M};long long ans=accumulate(d.begin(),d.end(),0LL)%M;cout<<ans<<"\\n";`)],
+  },
+  "dp-two-intervals-fixed-lengths": {
+    solution: cpp(`int n,L,M;cin>>n>>L>>M;vector<long long>p(n+1);for(int i=1;i<=n;++i){cin>>p[i];p[i]+=p[i-1];}long long ans=LLONG_MIN;for(int i=0;i+L<=n;++i)for(int j=0;j+M<=n;++j)if(i+L<=j||j+M<=i)ans=max(ans,p[i+L]-p[i]+p[j+M]-p[j]);cout<<ans<<"\\n";`),
+    // Requires the length-L interval to come first.
+    wrong: [cpp(`int n,L,M;cin>>n>>L>>M;vector<long long>p(n+1);for(int i=1;i<=n;++i){cin>>p[i];p[i]+=p[i-1];}long long ans=LLONG_MIN;for(int i=0;i+L<=n;++i)for(int j=0;j+M<=n;++j)if(i+L<=j)ans=max(ans,p[i+L]-p[i]+p[j+M]-p[j]);cout<<ans<<"\\n";`)],
+  },
+  "dp-paint-exact-colour-blocks": {
+    solution: cpp(`int n,k;cin>>n>>k;const long long INF=4000000000000000000LL;vector<array<long long,3>>cost(n);for(auto&c:cost)cin>>c[0]>>c[1]>>c[2];vector<array<long long,3>>d(k+1,array<long long,3>{INF,INF,INF});d[1]=cost[0];for(int i=1;i<n;++i){auto e=d;for(auto&x:e)x={INF,INF,INF};for(int b=1;b<=k;++b)for(int c=0;c<3;++c)for(int p=0;p<3;++p){int z=b+(c!=p);if(z<=k)e[z][c]=min(e[z][c],d[b][p]+cost[i][c]);}d=e;}long long ans=*min_element(d[k].begin(),d[k].end());if(ans>=INF)ans=-1;cout<<ans<<"\\n";`),
+    // Starts a new block when the colour stays the same.
+    wrong: [cpp(`int n,k;cin>>n>>k;const long long INF=4000000000000000000LL;vector<array<long long,3>>cost(n);for(auto&c:cost)cin>>c[0]>>c[1]>>c[2];vector<array<long long,3>>d(k+1,array<long long,3>{INF,INF,INF});d[1]=cost[0];for(int i=1;i<n;++i){auto e=d;for(auto&x:e)x={INF,INF,INF};for(int b=1;b<=k;++b)for(int c=0;c<3;++c)for(int p=0;p<3;++p){int z=b+(c==p);if(z<=k)e[z][c]=min(e[z][c],d[b][p]+cost[i][c]);}d=e;}long long ans=*min_element(d[k].begin(),d[k].end());if(ans>=INF)ans=-1;cout<<ans<<"\\n";`)],
+  },
+  "dp-minimum-codepoint-deletion": {
+    solution: cpp(`string a,b;cin>>a>>b;int n=a.size(),m=b.size();vector<vector<long long>>d(n+1,vector<long long>(m+1));for(int i=1;i<=n;++i)d[i][0]=d[i-1][0]+a[i-1];for(int j=1;j<=m;++j)d[0][j]=d[0][j-1]+b[j-1];for(int i=1;i<=n;++i)for(int j=1;j<=m;++j)d[i][j]=a[i-1]==b[j-1]?d[i-1][j-1]:min(d[i-1][j]+a[i-1],d[i][j-1]+b[j-1]);long long ans=d[n][m];cout<<ans<<"\\n";`),
+    // Treats unequal characters as a match.
+    wrong: [cpp(`string a,b;cin>>a>>b;int n=a.size(),m=b.size();vector<vector<long long>>d(n+1,vector<long long>(m+1));for(int i=1;i<=n;++i)d[i][0]=d[i-1][0]+a[i-1];for(int j=1;j<=m;++j)d[0][j]=d[0][j-1]+b[j-1];for(int i=1;i<=n;++i)for(int j=1;j<=m;++j)d[i][j]=a[i-1]!=b[j-1]?d[i-1][j-1]:min(d[i-1][j]+a[i-1],d[i][j-1]+b[j-1]);long long ans=d[n][m];cout<<ans<<"\\n";`)],
+  },
+  "dp-dot-star-full-match": {
+    solution: cpp(`string s,p;cin>>s>>p;int n=s.size(),m=p.size();vector<vector<int>>d(n+1,vector<int>(m+1));d[0][0]=1;for(int j=2;j<=m;++j)if(p[j-1]=='*')d[0][j]=d[0][j-2];for(int i=1;i<=n;++i)for(int j=1;j<=m;++j){if(p[j-1]=='*'){d[i][j]=d[i][j-2];if(p[j-2]=='.'||p[j-2]==s[i-1])d[i][j]|=d[i-1][j];}else if(p[j-1]=='.'||p[j-1]==s[i-1])d[i][j]=d[i-1][j-1];}long long ans=d[n][m];cout<<ans<<"\\n";`),
+    // Does not allow zero repetitions under a star.
+    wrong: [cpp(`string s,p;cin>>s>>p;int n=s.size(),m=p.size();vector<vector<int>>d(n+1,vector<int>(m+1));d[0][0]=1;for(int j=2;j<=m;++j)if(p[j-1]=='*')d[0][j]=d[0][j-2];for(int i=1;i<=n;++i)for(int j=1;j<=m;++j){if(p[j-1]=='*'){d[i][j]=0;if(p[j-2]=='.'||p[j-2]==s[i-1])d[i][j]|=d[i-1][j];}else if(p[j-1]=='.'||p[j-1]==s[i-1])d[i][j]=d[i-1][j-1];}long long ans=d[n][m];cout<<ans<<"\\n";`)],
+  },
+  "dp-dice-sum-no-equal-neighbours": {
+    solution: cpp(`int n,S;cin>>n>>S;const long long M=1000000007;vector<array<long long,7>>d(S+1);d[0][0]=1;for(int i=0;i<n;++i){vector<array<long long,7>>e(S+1);for(int s=0;s<=S;++s)for(int p=0;p<=6;++p)for(int x=1;x<=6&&s+x<=S;++x)if(x!=p)e[s+x][x]=(e[s+x][x]+d[s][p])%M;d=e;}long long ans=0;for(int x=1;x<=6;++x)ans=(ans+d[S][x])%M;cout<<ans<<"\\n";`),
+    // Allows equal consecutive rolls.
+    wrong: [cpp(`int n,S;cin>>n>>S;const long long M=1000000007;vector<array<long long,7>>d(S+1);d[0][0]=1;for(int i=0;i<n;++i){vector<array<long long,7>>e(S+1);for(int s=0;s<=S;++s)for(int p=0;p<=6;++p)for(int x=1;x<=6&&s+x<=S;++x)if(true)e[s+x][x]=(e[s+x][x]+d[s][p])%M;d=e;}long long ans=0;for(int x=1;x<=6;++x)ans=(ans+d[S][x])%M;cout<<ans<<"\\n";`)],
+  },
+  "dp-min-score-polygon-triangulation": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;vector<vector<long long>>d(n,vector<long long>(n));for(int len=2;len<n;++len)for(int l=0;l+len<n;++l){int r=l+len;d[l][r]=LLONG_MAX;for(int k=l+1;k<r;++k)d[l][r]=min(d[l][r],d[l][k]+d[k][r]+a[l]*a[k]*a[r]);}long long ans=d[0][n-1];cout<<ans<<"\\n";`),
+    // Adds labels rather than multiplying them.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;vector<vector<long long>>d(n,vector<long long>(n));for(int len=2;len<n;++len)for(int l=0;l+len<n;++l){int r=l+len;d[l][r]=LLONG_MAX;for(int k=l+1;k<r;++k)d[l][r]=min(d[l][r],d[l][k]+d[k][r]+a[l]+a[k]+a[r]);}long long ans=d[0][n-1];cout<<ans<<"\\n";`)],
+  },
+  "greedy-merge-exactly-k-ropes": {
+    solution: cpp(`int n,k;cin>>n>>k;priority_queue<long long,vector<long long>,greater<long long>>q;for(int i=0;i<n;++i){int x;cin>>x;q.push(x);}long long ans=0;if((n-1)%(k-1))ans=-1;else while(q.size()>1){long long s=0;for(int i=0;i<k;++i){s+=q.top();q.pop();}ans+=s;q.push(s);} cout<<ans<<"\\n";`),
+    // Merges the largest ropes first.
+    wrong: [cpp(`int n,k;cin>>n>>k;priority_queue<long long,vector<long long>,less<long long>>q;for(int i=0;i<n;++i){int x;cin>>x;q.push(x);}long long ans=0;if((n-1)%(k-1))ans=-1;else while(q.size()>1){long long s=0;for(int i=0;i<k;++i){s+=q.top();q.pop();}ans+=s;q.push(s);} cout<<ans<<"\\n";`)],
+  },
+  "greedy-limited-tank-fuel-cost": {
+    solution: cpp(`int n,C;cin>>n>>C;vector<long long>p(n);for(auto&x:p)cin>>x;long long ans=0;int fuel=0;for(int i=0;i<n;++i){int target=min(C,n-i);for(int j=i+1;j<n&&j-i<=C;++j)if(p[j]<p[i]){target=j-i;break;}int buy=max(0,target-fuel);ans+=buy*p[i];fuel+=buy-1;}cout<<ans<<"\\n";`),
+    // Plans to reach a cheaper station beyond tank range.
+    wrong: [cpp(`int n,C;cin>>n>>C;vector<long long>p(n);for(auto&x:p)cin>>x;long long ans=0;int fuel=0;for(int i=0;i<n;++i){int target=min(C,n-i);for(int j=i+1;j<n&&j-i<=n;++j)if(p[j]<p[i]){target=j-i;break;}int buy=max(0,target-fuel);ans+=buy*p[i];fuel+=buy-1;}cout<<ans<<"\\n";`)],
+  },
+  "greedy-circular-candy-ratings": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;vector<int>c(n,1),order(n);iota(order.begin(),order.end(),0);sort(order.begin(),order.end(),[&](int i,int j){return a[i]<a[j];});for(int u:order)for(int v:{(u+n-1)%n,(u+1)%n})if(a[u]>a[v])c[u]=max(c[u],c[v]+1);long long ans=accumulate(c.begin(),c.end(),0LL);cout<<ans<<"\\n";`),
+    // Drops the wraparound neighbour at the first position.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;vector<int>c(n,1),order(n);iota(order.begin(),order.end(),0);sort(order.begin(),order.end(),[&](int i,int j){return a[i]<a[j];});for(int u:order)for(int v:{max(0,u-1),(u+1)%n})if(a[u]>a[v])c[u]=max(c[u],c[v]+1);long long ans=accumulate(c.begin(),c.end(),0LL);cout<<ans<<"\\n";`)],
+  },
+  "greedy-rearrange-distance-k": {
+    solution: cpp(`string s;int k;cin>>s>>k;int c[26]={};for(char x:s)c[x-97]++;int f=*max_element(c,c+26),t=count(c,c+26,f);long long ans=((f-1)*k+t<=(int)s.size());cout<<ans<<"\\n";`),
+    // Adds one extra separation block.
+    wrong: [cpp(`string s;int k;cin>>s>>k;int c[26]={};for(char x:s)c[x-97]++;int f=*max_element(c,c+26),t=count(c,c+26,f);long long ans=(f*k+t<=(int)s.size());cout<<ans<<"\\n";`)],
+  },
+  "greedy-delete-to-multiple-25": {
+    solution: cpp(`string s;cin>>s;int n=s.size();long long ans=n+1;for(int i=0;i<n;++i){if(s[i]=='0')ans=min(ans,1LL*n-1);for(int j=i+1;j<n;++j)if(((s[i]-48)*10+s[j]-48)%25==0)ans=min(ans,1LL*(n-i-2));}if(ans==n+1)ans=-1;cout<<ans<<"\\n";`),
+    // Forgets the deletions needed between the last two digits.
+    wrong: [cpp(`string s;cin>>s;int n=s.size();long long ans=n+1;for(int i=0;i<n;++i){if(s[i]=='0')ans=min(ans,1LL*n-1);for(int j=i+1;j<n;++j)if(((s[i]-48)*10+s[j]-48)%25==0)ans=min(ans,1LL*(n-j-1));}if(ans==n+1)ans=-1;cout<<ans<<"\\n";`)],
+  },
+  "greedy-min-increasing-jumps": {
+    solution: cpp(`long long n;cin>>n;n=llabs(n);long long ans=0,s=0;while(s<n||(s-n)%2){++ans;s+=ans;}cout<<ans<<"\\n";`),
+    // Ignores whether the overshoot can be cancelled.
+    wrong: [cpp(`long long n;cin>>n;n=llabs(n);long long ans=0,s=0;while(s<n){++ans;s+=ans;}cout<<ans<<"\\n";`)],
+  },
+  "greedy-projects-maximum-capital": {
+    solution: cpp(`int n,k;long long W;cin>>n>>k>>W;vector<pair<long long,long long>>a(n);for(auto&x:a)cin>>x.first;for(auto&x:a)cin>>x.second;sort(a.begin(),a.end());priority_queue<long long>q;int i=0;while(k--){while(i<n&&a[i].first<=W)q.push(a[i++].second);if(q.empty())break;W+=q.top();q.pop();}long long ans=W;cout<<ans<<"\\n";`),
+    // Rejects projects exactly affordable.
+    wrong: [cpp(`int n,k;long long W;cin>>n>>k>>W;vector<pair<long long,long long>>a(n);for(auto&x:a)cin>>x.first;for(auto&x:a)cin>>x.second;sort(a.begin(),a.end());priority_queue<long long>q;int i=0;while(k--){while(i<n&&a[i].first<W)q.push(a[i++].second);if(q.empty())break;W+=q.top();q.pop();}long long ans=W;cout<<ans<<"\\n";`)],
+  },
+  "greedy-minimum-initial-energy": {
+    solution: cpp(`int n;cin>>n;vector<pair<long long,long long>>a(n);for(auto&x:a)cin>>x.first>>x.second;sort(a.begin(),a.end(),[](auto x,auto y){return x.second-x.first>y.second-y.first;});long long ans=0,used=0;for(auto [c,m]:a){ans=max(ans,used+m);used+=c;}cout<<ans<<"\\n";`),
+    // Uses the reverse task order.
+    wrong: [cpp(`int n;cin>>n;vector<pair<long long,long long>>a(n);for(auto&x:a)cin>>x.first>>x.second;sort(a.begin(),a.end(),[](auto x,auto y){return x.second-x.first<y.second-y.first;});long long ans=0,used=0;for(auto [c,m]:a){ans=max(ans,used+m);used+=c;}cout<<ans<<"\\n";`)],
+  },
+  "greedy-patch-all-small-subset-sums": {
+    solution: cpp(`int n;long long N;cin>>n>>N;vector<long long>a(n);for(auto&x:a)cin>>x;sort(a.begin(),a.end());long long reach=1,ans=0;int i=0;while(reach<=N){if(i<n&&a[i]<=reach)reach+=a[i++];else{reach+=reach;ans++;}}cout<<ans<<"\\n";`),
+    // Cannot extend coverage using the next missing value itself.
+    wrong: [cpp(`int n;long long N;cin>>n>>N;vector<long long>a(n);for(auto&x:a)cin>>x;sort(a.begin(),a.end());long long reach=1,ans=0;int i=0;while(reach<=N){if(i<n&&a[i]<reach)reach+=a[i++];else{reach+=reach;ans++;}}cout<<ans<<"\\n";`)],
+  },
+  "greedy-maximum-courses-before-deadlines": {
+    solution: cpp(`int n;cin>>n;vector<pair<long long,long long>>a(n);for(auto&x:a)cin>>x.second>>x.first;sort(a.begin(),a.end());priority_queue<long long>q;long long time=0;for(auto [end,d]:a){time+=d;q.push(d);if(time>end){time-=q.top();q.pop();}}long long ans=q.size();cout<<ans<<"\\n";`),
+    // Rejects courses finishing exactly at their deadline.
+    wrong: [cpp(`int n;cin>>n;vector<pair<long long,long long>>a(n);for(auto&x:a)cin>>x.second>>x.first;sort(a.begin(),a.end());priority_queue<long long>q;long long time=0;for(auto [end,d]:a){time+=d;q.push(d);if(time>=end){time-=q.top();q.pop();}}long long ans=q.size();cout<<ans<<"\\n";`)],
+  },
+  "grid-largest-plus-order": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;long long ans=0;for(int i=0;i<n;++i)for(int j=0;j<m;++j)if(a[i][j]){int k=1;while(i-k>=0&&i+k<n&&j-k>=0&&j+k<m&&a[i-k][j]&&a[i+k][j]&&a[i][j-k]&&a[i][j+k])k++;ans=max(ans,1LL*k);}cout<<ans<<"\\n";`),
+    // Does not check the right arm.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;long long ans=0;for(int i=0;i<n;++i)for(int j=0;j<m;++j)if(a[i][j]){int k=1;while(i-k>=0&&i+k<n&&j-k>=0&&j+k<m&&a[i-k][j]&&a[i+k][j]&&a[i][j-k]&&true)k++;ans=max(ans,1LL*k);}cout<<ans<<"\\n";`)],
+  },
+  "grid-largest-square-with-budget": {
+    solution: cpp(`int n,m;long long K;cin>>n>>m>>K;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;vector<vector<long long>>p(n+1,vector<long long>(m+1));for(int i=0;i<n;++i)for(int j=0;j<m;++j)p[i+1][j+1]=a[i][j]+p[i][j+1]+p[i+1][j]-p[i][j];long long ans=0;for(int k=1;k<=min(n,m);++k)for(int i=0;i+k<=n;++i)for(int j=0;j+k<=m;++j)if(p[i+k][j+k]-p[i][j+k]-p[i+k][j]+p[i][j]<=K)ans=k;cout<<ans<<"\\n";`),
+    // Rejects a square exactly using the budget.
+    wrong: [cpp(`int n,m;long long K;cin>>n>>m>>K;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;vector<vector<long long>>p(n+1,vector<long long>(m+1));for(int i=0;i<n;++i)for(int j=0;j<m;++j)p[i+1][j+1]=a[i][j]+p[i][j+1]+p[i+1][j]-p[i][j];long long ans=0;for(int k=1;k<=min(n,m);++k)for(int i=0;i+k<=n;++i)for(int j=0;j+k<=m;++j)if(p[i+k][j+k]-p[i][j+k]-p[i+k][j]+p[i][j]<K)ans=k;cout<<ans<<"\\n";`)],
+  },
+  "grid-l-tromino-placements": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;long long ans=0;for(int i=0;i+1<n;++i)for(int j=0;j+1<m;++j){int s=a[i][j]+a[i+1][j]+a[i][j+1]+a[i+1][j+1];for(int x=0;x<2;++x)for(int y=0;y<2;++y)ans+=(s-a[i+x][j+y]==3);}cout<<ans<<"\\n";`),
+    // Counts an almost-full square four times and misses full squares.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;long long ans=0;for(int i=0;i+1<n;++i)for(int j=0;j+1<m;++j){int s=a[i][j]+a[i+1][j]+a[i][j+1]+a[i+1][j+1];for(int x=0;x<2;++x)for(int y=0;y<2;++y)ans+=(s==3);}cout<<ans<<"\\n";`)],
+  },
+  "grid-max-zeroes-one-corner-path": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;vector<vector<array<int,2>>>v(n,vector<array<int,2>>(m));for(int i=0;i<n;++i)for(int j=0;j<m;++j)for(int p=0;p<2;++p){int x=a[i][j],b=p?5:2;while(x%b==0){v[i][j][p]++;x/=b;}}long long ans=0;for(int i=0;i<n;++i)for(int j=0;j<m;++j)for(int di:{-1,1})for(int dj:{-1,1}){int s[2]={};s[0]=v[i][j][0];s[1]=v[i][j][1];for(int x=i+di;x>=0&&x<n;x+=di)for(int p=0;p<2;++p)s[p]+=v[x][j][p];for(int y=j+dj;y>=0&&y<m;y+=dj)for(int p=0;p<2;++p)s[p]+=v[i][y][p];ans=max(ans,1LL*min(s[0],s[1]));}cout<<ans<<"\\n";`),
+    // Uses the larger prime exponent instead of the smaller.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>a(n,vector<int>(m));for(auto&r:a)for(auto&x:r)cin>>x;vector<vector<array<int,2>>>v(n,vector<array<int,2>>(m));for(int i=0;i<n;++i)for(int j=0;j<m;++j)for(int p=0;p<2;++p){int x=a[i][j],b=p?5:2;while(x%b==0){v[i][j][p]++;x/=b;}}long long ans=0;for(int i=0;i<n;++i)for(int j=0;j<m;++j)for(int di:{-1,1})for(int dj:{-1,1}){int s[2]={};s[0]=v[i][j][0];s[1]=v[i][j][1];for(int x=i+di;x>=0&&x<n;x+=di)for(int p=0;p<2;++p)s[p]+=v[x][j][p];for(int y=j+dj;y>=0&&y<m;y+=dj)for(int p=0;p<2;++p)s[p]+=v[i][y][p];ans=max(ans,1LL*max(s[0],s[1]));}cout<<ans<<"\\n";`)],
+  },
+  "geo-remove-one-minimize-manhattan-diameter": {
+    solution: cpp(`int n;cin>>n;vector<pair<long long,long long>>a(n);for(auto&[x,y]:a)cin>>x>>y;long long ans=LLONG_MAX;for(int ban=0;ban<n;++ban){long long diam=0;for(int i=0;i<n;++i)if(i!=ban)for(int j=i+1;j<n;++j)if(j!=ban)diam=max(diam,llabs(a[i].first-a[j].first)+llabs(a[i].second-a[j].second));ans=min(ans,diam);}cout<<ans<<"\\n";`),
+    // Selects the worst removed point.
+    wrong: [cpp(`int n;cin>>n;vector<pair<long long,long long>>a(n);for(auto&[x,y]:a)cin>>x>>y;long long ans=LLONG_MAX;for(int ban=0;ban<n;++ban){long long diam=0;for(int i=0;i<n;++i)if(i!=ban)for(int j=i+1;j<n;++j)if(j!=ban)diam=max(diam,llabs(a[i].first-a[j].first)+llabs(a[i].second-a[j].second));ans=max(ans==LLONG_MAX?0:ans,diam);}cout<<ans<<"\\n";`)],
+  },
+  "grid-max-binary-image-overlap": {
+    solution: cpp(`int n;cin>>n;vector<vector<int>>a(n,vector<int>(n)),b=a;for(auto&r:a)for(auto&x:r)cin>>x;for(auto&r:b)for(auto&x:r)cin>>x;long long ans=0;for(int dx=1-n;dx<n;++dx)for(int dy=1-n;dy<n;++dy){long long c=0;for(int i=0;i<n;++i)for(int j=0;j<n;++j)if(i+dx>=0&&i+dx<n&&j+dy>=0&&j+dy<n)c+=a[i][j]*b[i+dx][j+dy];ans=max(ans,c);}cout<<ans<<"\\n";`),
+    // Forbids upward translations.
+    wrong: [cpp(`int n;cin>>n;vector<vector<int>>a(n,vector<int>(n)),b=a;for(auto&r:a)for(auto&x:r)cin>>x;for(auto&r:b)for(auto&x:r)cin>>x;long long ans=0;for(int dx=0;dx<n;++dx)for(int dy=1-n;dy<n;++dy){long long c=0;for(int i=0;i<n;++i)for(int j=0;j<n;++j)if(i+dx>=0&&i+dx<n&&j+dy>=0&&j+dy<n)c+=a[i][j]*b[i+dx][j+dy];ans=max(ans,c);}cout<<ans<<"\\n";`)],
+  },
+  "geo-equal-aspect-rectangle-pairs": {
+    solution: cpp(`int n;cin>>n;map<pair<long long,long long>,long long>c;long long ans=0;while(n--){long long w,h;cin>>w>>h;long long g=gcd(w,h);auto key=make_pair(w/g,h/g);ans+=c[key]++;}cout<<ans<<"\\n";`),
+    // Allows rotating one rectangle.
+    wrong: [cpp(`int n;cin>>n;map<pair<long long,long long>,long long>c;long long ans=0;while(n--){long long w,h;cin>>w>>h;long long g=gcd(w,h);auto key=make_pair(min(w,h)/g,max(w,h)/g);ans+=c[key]++;}cout<<ans<<"\\n";`)],
+  },
+  "geo-min-perimeter-cover-k-points": {
+    solution: cpp(`int n,k;cin>>n>>k;vector<pair<long long,long long>>a(n);for(auto&[x,y]:a)cin>>x>>y;long long ans=LLONG_MAX;for(int mask=1;mask<(1<<n);++mask)if(__builtin_popcount((unsigned)mask)==k){long long lx=LLONG_MAX,ly=lx,rx=LLONG_MIN,ry=rx;for(int i=0;i<n;++i)if(mask>>i&1){lx=min(lx,a[i].first);rx=max(rx,a[i].first);ly=min(ly,a[i].second);ry=max(ry,a[i].second);}ans=min(ans,2*(rx-lx+ry-ly));}cout<<ans<<"\\n";`),
+    // Minimizes area instead of perimeter.
+    wrong: [cpp(`int n,k;cin>>n>>k;vector<pair<long long,long long>>a(n);for(auto&[x,y]:a)cin>>x>>y;long long ans=LLONG_MAX;for(int mask=1;mask<(1<<n);++mask)if(__builtin_popcount((unsigned)mask)==k){long long lx=LLONG_MAX,ly=lx,rx=LLONG_MIN,ry=rx;for(int i=0;i<n;++i)if(mask>>i&1){lx=min(lx,a[i].first);rx=max(rx,a[i].first);ly=min(ly,a[i].second);ry=max(ry,a[i].second);}ans=min(ans,(rx-lx)*(ry-ly));}cout<<ans<<"\\n";`)],
+  },
+  "geo-opposite-pairs-about-origin": {
+    solution: cpp(`int n;cin>>n;set<pair<long long,long long>>seen;long long ans=0;while(n--){long long x,y;cin>>x>>y;if(seen.count(make_pair(-x,-y)))ans++;seen.emplace(x,y);}cout<<ans<<"\\n";`),
+    // Reflects in an axis instead of the origin.
+    wrong: [cpp(`int n;cin>>n;set<pair<long long,long long>>seen;long long ans=0;while(n--){long long x,y;cin>>x>>y;if(seen.count(make_pair(-x,y)))ans++;seen.emplace(x,y);}cout<<ans<<"\\n";`)],
+  },
+  "fnd-clockwise-spiral-cell-number": {
+    solution: cpp(`int n,r,c;cin>>n>>r>>c;--r;--c;vector<vector<int>>a(n,vector<int>(n));int dx[]={0,1,0,-1},dy[]={1,0,-1,0},x=0,y=0,d=0;for(int v=1;v<=n*n;++v){a[x][y]=v;int xx=x+dx[d],yy=y+dy[d];if(xx<0||xx>=n||yy<0||yy>=n||a[xx][yy])d=(d+1)%4;x+=dx[d];y+=dy[d];}long long ans=a[r][c];cout<<ans<<"\\n";`),
+    // Transposes the requested coordinates.
+    wrong: [cpp(`int n,r,c;cin>>n>>r>>c;--r;--c;vector<vector<int>>a(n,vector<int>(n));int dx[]={0,1,0,-1},dy[]={1,0,-1,0},x=0,y=0,d=0;for(int v=1;v<=n*n;++v){a[x][y]=v;int xx=x+dx[d],yy=y+dy[d];if(xx<0||xx>=n||yy<0||yy>=n||a[xx][yy])d=(d+1)%4;x+=dx[d];y+=dy[d];}long long ans=a[c][r];cout<<ans<<"\\n";`)],
+  },
+  "bit-smallest-unmakeable-or": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;set<long long>s(a.begin(),a.end());long long ans=1;while(s.count(ans))ans*=2;cout<<ans<<"\\n";`),
+    // Searches missing elements instead of missing subset OR values.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;set<long long>s(a.begin(),a.end());long long ans=1;while(s.count(ans))ans++;cout<<ans<<"\\n";`)],
+  },
+  "bit-sum-of-pairwise-xors": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int b=0;b<31;++b){long long c=0;for(long long x:a)c+=(x>>b)&1;ans+=c*(n-c)*(1LL<<b);}cout<<ans<<"\\n";`),
+    // Divides an already-unordered pair count by two.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long ans=0;for(int b=0;b<31;++b){long long c=0;for(long long x:a)c+=(x>>b)&1;ans+=c*(n-c)/2*(1LL<<b);}cout<<ans<<"\\n";`)],
+  },
+  "bt-count-subsets-maximum-or": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long target=0,ans=0;for(auto x:a)target|=x;for(int m=1;m<(1<<n);++m){long long v=0;for(int i=0;i<n;++i)if(m>>i&1)v|=a[i];ans+=(v==target);}cout<<ans<<"\\n";`),
+    // Incorrectly counts the empty subset in an all-zero array.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;long long target=0,ans=0;for(auto x:a)target|=x;for(int m=0;m<(1<<n);++m){long long v=0;for(int i=0;i<n;++i)if(m>>i&1)v|=a[i];ans+=(v==target);}cout<<ans<<"\\n";`)],
+  },
+  "bit-maximum-and-of-k-values": {
+    solution: cpp(`int n,k;cin>>n>>k;vector<int>a(n);for(int&x:a)cin>>x;long long ans=0;for(int b=30;b>=0;--b){int v=ans|(1<<b),c=0;for(int x:a)c+=((x&v)==v);if(c>=k)ans=v;}cout<<ans<<"\\n";`),
+    // Requires more than k eligible entries.
+    wrong: [cpp(`int n,k;cin>>n>>k;vector<int>a(n);for(int&x:a)cin>>x;long long ans=0;for(int b=30;b>=0;--b){int v=ans|(1<<b),c=0;for(int x:a)c+=((x&v)==v);if(c>k)ans=v;}cout<<ans<<"\\n";`)],
+  },
+  "math-total-one-bits-through-n": {
+    solution: cpp(`long long n;cin>>n;function<long long(long long)>f=[&](long long x)->long long{if(x<=0)return 0;int b=63-__builtin_clzll((unsigned long long)x);long long p=1LL<<b;return (b?1LL*b*(p/2):0)+(x-p+1)+f(x-p);};long long ans=f(n);cout<<ans<<"\\n";`),
+    // Omits the leading one of the power-of-two endpoint.
+    wrong: [cpp(`long long n;cin>>n;function<long long(long long)>f=[&](long long x)->long long{if(x<=0)return 0;int b=63-__builtin_clzll((unsigned long long)x);long long p=1LL<<b;return (b?1LL*b*(p/2):0)+(x-p)+f(x-p);};long long ans=f(n);cout<<ans<<"\\n";`)],
+  },
+  "bt-kth-fixed-weight-binary-word": {
+    solution: cpp(`int n,k;long long r;cin>>n>>k>>r;long long C[41][41]={};for(int i=0;i<=40;++i){C[i][0]=C[i][i]=1;for(int j=1;j<i;++j)C[i][j]=C[i-1][j-1]+C[i-1][j];}string ans;if(r>C[n][k])ans="-1";else for(int i=n;i>0;--i){long long z=(k<=i-1?C[i-1][k]:0);if(r<=z)ans+='0';else{ans+='1';r-=z;k--;}}cout<<ans<<'\\n';`),
+    // Skips the final string of the zero-prefix block.
+    wrong: [cpp(`int n,k;long long r;cin>>n>>k>>r;long long C[41][41]={};for(int i=0;i<=40;++i){C[i][0]=C[i][i]=1;for(int j=1;j<i;++j)C[i][j]=C[i-1][j-1]+C[i-1][j];}string ans;if(r>C[n][k])ans="-1";else for(int i=n;i>0;--i){long long z=(k<=i-1?C[i-1][k]:0);if(r<z)ans+='0';else{ans+='1';r-=z;k--;}}cout<<ans<<'\\n';`)],
+  },
+  "dp-permutations-exact-inversion-count": {
+    solution: cpp(`int n,k;cin>>n>>k;vector<long long>d(k+1);d[0]=1;const long long M=1000000007;for(int i=1;i<=n;++i){vector<long long>e(k+1);for(int j=0;j<=k;++j)for(int x=0;x<i&&x<=j;++x)e[j]=(e[j]+d[j-x])%M;d=e;}long long ans=d[k];cout<<ans<<"\\n";`),
+    // Allows too many inversions when inserting the newest element.
+    wrong: [cpp(`int n,k;cin>>n>>k;vector<long long>d(k+1);d[0]=1;const long long M=1000000007;for(int i=1;i<=n;++i){vector<long long>e(k+1);for(int j=0;j<=k;++j)for(int x=0;x<=i&&x<=j;++x)e[j]=(e[j]+d[j-x])%M;d=e;}long long ans=d[k];cout<<ans<<"\\n";`)],
+  },
+  "dp-permutations-exact-descents": {
+    solution: cpp(`int n,k;cin>>n>>k;const long long M=1000000007;vector<long long>d(n+1);d[0]=1;for(int i=2;i<=n;++i){vector<long long>e(n+1);for(int j=0;j<i;++j)e[j]=((j+1)*d[j]+(j?(i-j)*d[j-1]:0))%M;d=e;}long long ans=d[k];cout<<ans<<"\\n";`),
+    // Adds an extra insertion position creating a descent.
+    wrong: [cpp(`int n,k;cin>>n>>k;const long long M=1000000007;vector<long long>d(n+1);d[0]=1;for(int i=2;i<=n;++i){vector<long long>e(n+1);for(int j=0;j<i;++j)e[j]=((j+1)*d[j]+(j?(i-j+1)*d[j-1]:0))%M;d=e;}long long ans=d[k];cout<<ans<<"\\n";`)],
+  },
+  "math-count-surjective-colourings": {
+    solution: cpp(`int n,k;cin>>n>>k;const long long M=1000000007;vector<long long>d(k+1);d[0]=1;for(int i=0;i<n;++i){vector<long long>e(k+1);for(int j=1;j<=k;++j)e[j]=(j*d[j]+(k-j+1)*d[j-1])%M;d=e;}long long ans=d[k];cout<<ans<<"\\n";`),
+    // Treats the as-yet unused colours as indistinguishable.
+    wrong: [cpp(`int n,k;cin>>n>>k;const long long M=1000000007;vector<long long>d(k+1);d[0]=1;for(int i=0;i<n;++i){vector<long long>e(k+1);for(int j=1;j<=k;++j)e[j]=(j*d[j]+d[j-1])%M;d=e;}long long ans=d[k];cout<<ans<<"\\n";`)],
+  },
+  "math-connected-labelled-graph-count": {
+    solution: cpp(`int n;cin>>n;const long long M=1000000007;vector<vector<long long>>C(n+1,vector<long long>(n+1));for(int i=0;i<=n;++i){C[i][0]=C[i][i]=1;for(int j=1;j<i;++j)C[i][j]=(C[i-1][j]+C[i-1][j-1])%M;}auto pw=[&](long long e){long long a=2,r=1;while(e){if(e&1)r=r*a%M;a=a*a%M;e>>=1;}return r;};vector<long long>d(n+1);for(int i=1;i<=n;++i){d[i]=pw(1LL*i*(i-1)/2);for(int j=1;j<i;++j)d[i]=(d[i]-C[i-1][j-1]*d[j]%M*pw(1LL*(i-j)*(i-j-1)/2)%M+M)%M;}long long ans=d[n];cout<<ans<<"\\n";`),
+    // Overcounts the choices for the component containing vertex one.
+    wrong: [cpp(`int n;cin>>n;const long long M=1000000007;vector<vector<long long>>C(n+1,vector<long long>(n+1));for(int i=0;i<=n;++i){C[i][0]=C[i][i]=1;for(int j=1;j<i;++j)C[i][j]=(C[i-1][j]+C[i-1][j-1])%M;}auto pw=[&](long long e){long long a=2,r=1;while(e){if(e&1)r=r*a%M;a=a*a%M;e>>=1;}return r;};vector<long long>d(n+1);for(int i=1;i<=n;++i){d[i]=pw(1LL*i*(i-1)/2);for(int j=1;j<i;++j)d[i]=(d[i]-C[i][j]*d[j]%M*pw(1LL*(i-j)*(i-j-1)/2)%M+M)%M;}long long ans=d[n];cout<<ans<<"\\n";`)],
+  },
+  "str-shortest-absent-binary-word": {
+    solution: cpp(`string s;cin>>s;string ans;for(int len=1;ans.empty();++len){set<string>have;for(int i=0;i+len<=(int)s.size();++i)have.insert(s.substr(i,len));for(int v=0;v<(1<<len);++v){string w(len,'0');for(int b=0;b<len;++b)if(v>>b&1)w[len-1-b]='1';if(!have.count(w)){ans=w;break;}}}cout<<ans<<'\\n';`),
+    // Searches words in reverse-bit rather than lexicographic order.
+    wrong: [cpp(`string s;cin>>s;string ans;for(int len=1;ans.empty();++len){set<string>have;for(int i=0;i+len<=(int)s.size();++i)have.insert(s.substr(i,len));for(int v=0;v<(1<<len);++v){string w(len,'0');for(int b=0;b<len;++b)if(v>>b&1)w[b]='1';if(!have.count(w)){ans=w;break;}}}cout<<ans<<'\\n';`)],
+  },
+  "dp-delete-to-divisibility-chain": {
+    solution: cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;sort(a.begin(),a.end());vector<int>d(n,1);for(int i=0;i<n;++i)for(int j=0;j<i;++j)if(a[i]%a[j]==0)d[i]=max(d[i],d[j]+1);long long ans=n-*max_element(d.begin(),d.end());cout<<ans<<"\\n";`),
+    // Checks divisibility backwards after sorting.
+    wrong: [cpp(`int n;cin>>n;vector<long long>a(n);for(auto &x:a)cin>>x;sort(a.begin(),a.end());vector<int>d(n,1);for(int i=0;i<n;++i)for(int j=0;j<i;++j)if(a[j]%a[i]==0)d[i]=max(d[i],d[j]+1);long long ans=n-*max_element(d.begin(),d.end());cout<<ans<<"\\n";`)],
+  },
+  "dp-alternating-subsequences-length-k": {
+    solution: cpp(`string s;int k;cin>>s>>k;const long long M=1000000007;vector<array<long long,2>>d(k+1);for(char c:s){int b=c-48;for(int len=k;len>=2;--len)d[len][b]=(d[len][b]+d[len-1][1-b])%M;d[1][b]=(d[1][b]+1)%M;}long long ans=(d[k][0]+d[k][1])%M;cout<<ans<<"\\n";`),
+    // Extends with an equal rather than opposite bit.
+    wrong: [cpp(`string s;int k;cin>>s>>k;const long long M=1000000007;vector<array<long long,2>>d(k+1);for(char c:s){int b=c-48;for(int len=k;len>=2;--len)d[len][b]=(d[len][b]+d[len-1][b])%M;d[1][b]=(d[1][b]+1)%M;}long long ans=(d[k][0]+d[k][1])%M;cout<<ans<<"\\n";`)],
+  },
+  "dp-words-without-abba": {
+    solution: cpp(`int n;cin>>n;string p="abba";const long long M=1000000007;array<long long,4>d{1,0,0,0};for(int i=0;i<n;++i){array<long long,4>e{};for(int q=0;q<4;++q)for(char c:{'a','b'}){string s=p.substr(0,q)+c;int k=min(4,(int)s.size());while(k&&s.substr(s.size()-k)!=p.substr(0,k))--k;if(k<4)e[k]=(e[k]+d[q])%M;}d=e;}long long ans=accumulate(d.begin(),d.end(),0LL)%M;cout<<ans<<"\\n";`),
+    // Discards valid transitions with no matched prefix.
+    wrong: [cpp(`int n;cin>>n;string p="abba";const long long M=1000000007;array<long long,4>d{1,0,0,0};for(int i=0;i<n;++i){array<long long,4>e{};for(int q=0;q<4;++q)for(char c:{'a','b'}){string s=p.substr(0,q)+c;int k=min(4,(int)s.size());while(k&&s.substr(s.size()-k)!=p.substr(0,k))--k;if(k<=3&&k!=0)e[k]=(e[k]+d[q])%M;}d=e;}long long ans=accumulate(d.begin(),d.end(),0LL)%M;cout<<ans<<"\\n";`)],
+  },
+  "dp-longest-bounded-step-subsequence": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;vector<int>d(n,1);for(int i=0;i<n;++i)for(int j=0;j<i;++j)if(llabs(a[i]-a[j])<=k)d[i]=max(d[i],d[j]+1);long long ans=*max_element(d.begin(),d.end());cout<<ans<<"\\n";`),
+    // Allows a large downward step.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;vector<int>d(n,1);for(int i=0;i<n;++i)for(int j=0;j<i;++j)if(a[i]-a[j]<=k)d[i]=max(d[i],d[j]+1);long long ans=*max_element(d.begin(),d.end());cout<<ans<<"\\n";`)],
+  },
+  "dp-partitions-with-bounded-xor": {
+    solution: cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;const long long M=1000000007;vector<long long>d(n+1);d[0]=1;for(int i=1;i<=n;++i){long long x=0;for(int j=i-1;j>=0;--j){x^=a[j];if(x<=k)d[i]=(d[i]+d[j])%M;}}long long ans=d[n];cout<<ans<<"\\n";`),
+    // Rejects a piece whose XOR equals the bound.
+    wrong: [cpp(`int n;long long k;cin>>n>>k;vector<long long>a(n);for(auto &x:a)cin>>x;const long long M=1000000007;vector<long long>d(n+1);d[0]=1;for(int i=1;i<=n;++i){long long x=0;for(int j=i-1;j>=0;--j){x^=a[j];if(x<k)d[i]=(d[i]+d[j])%M;}}long long ans=d[n];cout<<ans<<"\\n";`)],
+  },
+  "dp-lcs-with-one-cyclic-rotation": {
+    solution: cpp(`string a,b;cin>>a>>b;int n=a.size(),m=b.size();long long ans=0;for(int shift=0;shift<n;++shift){string s=a.substr(shift)+a.substr(0,shift);vector<vector<int>>d(n+1,vector<int>(m+1));for(int i=1;i<=n;++i)for(int j=1;j<=m;++j)d[i][j]=s[i-1]==b[j-1]?d[i-1][j-1]+1:max(d[i-1][j],d[i][j-1]);ans=max(ans,1LL*d[n][m]);}cout<<ans<<"\\n";`),
+    // Considers only the unrotated string.
+    wrong: [cpp(`string a,b;cin>>a>>b;int n=a.size(),m=b.size();long long ans=0;for(int shift=0;shift<1;++shift){string s=a.substr(shift)+a.substr(0,shift);vector<vector<int>>d(n+1,vector<int>(m+1));for(int i=1;i<=n;++i)for(int j=1;j<=m;++j)d[i][j]=s[i-1]==b[j-1]?d[i-1][j-1]+1:max(d[i-1][j],d[i][j-1]);ans=max(ans,1LL*d[n][m]);}cout<<ans<<"\\n";`)],
+  },
+  "str-ordered-palindrome-concatenations": {
+    solution: cpp(`int n;cin>>n;vector<string>s(n);for(auto&x:s)cin>>x;long long ans=0;for(int i=0;i<n;++i)for(int j=0;j<n;++j)if(i!=j){string a=s[i]+s[j],b=a;reverse(b.begin(),b.end());ans+=(a==b);}cout<<ans<<"\\n";`),
+    // Counts unordered rather than ordered pairs.
+    wrong: [cpp(`int n;cin>>n;vector<string>s(n);for(auto&x:s)cin>>x;long long ans=0;for(int i=0;i<n;++i)for(int j=0;j<n;++j)if(i<j){string a=s[i]+s[j],b=a;reverse(b.begin(),b.end());ans+=(a==b);}cout<<ans<<"\\n";`)],
+  },
+  "graph-spanning-tree-count-mod": {
+    solution: cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}const long long M=1000000007;vector<vector<long long>>L(n,vector<long long>(n));for(auto [u,v]:es){L[u][u]++;L[v][v]++;L[u][v]=L[v][u]=M-1;}auto pw=[&](long long a,long long e){long long r=1;while(e){if(e&1)r=r*a%M;a=a*a%M;e>>=1;}return r;};long long ans=1;for(int i=0;i<n-1;++i){int p=i;while(p<n-1&&L[p][i]==0)++p;if(p==n-1){ans=0;break;}if(p!=i){swap(L[p],L[i]);ans=(M-ans)%M;}long long x=L[i][i],inv=pw(x,M-2);ans=ans*x%M;for(int j=i+1;j<n-1;++j){long long f=L[j][i]*inv%M;for(int k=i;k<n-1;++k)L[j][k]=(L[j][k]-f*L[i][k]%M+M)%M;}}cout<<ans<<"\\n";`),
+    // Uses positive off-diagonal entries in the Laplacian.
+    wrong: [cpp(`int n,m;cin>>n>>m;vector<vector<int>>g(n);vector<pair<int,int>>es;for(int i=0;i<m;++i){int u,v;cin>>u>>v;--u;--v;es.emplace_back(u,v);g[u].push_back(v);g[v].push_back(u);}const long long M=1000000007;vector<vector<long long>>L(n,vector<long long>(n));for(auto [u,v]:es){L[u][u]++;L[v][v]++;L[u][v]=L[v][u]=1;}auto pw=[&](long long a,long long e){long long r=1;while(e){if(e&1)r=r*a%M;a=a*a%M;e>>=1;}return r;};long long ans=1;for(int i=0;i<n-1;++i){int p=i;while(p<n-1&&L[p][i]==0)++p;if(p==n-1){ans=0;break;}if(p!=i){swap(L[p],L[i]);ans=(M-ans)%M;}long long x=L[i][i],inv=pw(x,M-2);ans=ans*x%M;for(int j=i+1;j<n-1;++j){long long f=L[j][i]*inv%M;for(int k=i;k<n-1;++k)L[j][k]=(L[j][k]-f*L[i][k]%M+M)%M;}}cout<<ans<<"\\n";`)],
+  },
+  "dp-maximum-noncrossing-pair-weight": {
+    solution: cpp(`int n;cin>>n;vector<vector<long long>>w(n,vector<long long>(n)),d=w;for(auto&r:w)for(auto&x:r)cin>>x;for(int len=2;len<=n;++len)for(int l=0;l+len<=n;++l){int r=l+len-1;d[l][r]=d[l+1][r];for(int k=l+1;k<=r;++k)d[l][r]=max(d[l][r],w[l][k]+(k>l+1?d[l+1][k-1]:0)+(k<r?d[k+1][r]:0));}long long ans=d[0][n-1];cout<<ans<<"\\n";`),
+    // Forgets pairs nested inside a chosen chord.
+    wrong: [cpp(`int n;cin>>n;vector<vector<long long>>w(n,vector<long long>(n)),d=w;for(auto&r:w)for(auto&x:r)cin>>x;for(int len=2;len<=n;++len)for(int l=0;l+len<=n;++l){int r=l+len-1;d[l][r]=d[l+1][r];for(int k=l+1;k<=r;++k)d[l][r]=max(d[l][r],w[l][k]+(k<r?d[k+1][r]:0));}long long ans=d[0][n-1];cout<<ans<<"\\n";`)],
+  },
 };
 
 /** The problems the bot can actually play. Everything else falls back to
