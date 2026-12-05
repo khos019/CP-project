@@ -142,3 +142,21 @@ It does not modify the bank. Oracle outputs are authoring data only; the normal
 emitter keeps statements in `details.ts` and tests/solutions on the server.
 Migration `097_problem_bank_984.sql` adds only these 100 duel-pool rows and keeps
 the existing exclusion of geometry from duels.
+
+### Problems 985–1084
+
+`author-985.py` defines the next 100 tasks using seed `20261205`. It generates
+`batch-985.mjs` … `batch-1075.mjs` and independent Python answer oracles, with
+200 explained bilingual samples and selected full-bound, closed-form checks.
+Regenerate into a review directory without modifying the application bank:
+
+```bash
+python3 author-985.py --output-dir /tmp/algoyol-problem-review-1084
+node oraclecheck.mjs batch-985.mjs batch-995.mjs
+```
+
+The same oracle checker accepts any of the ten batch filenames. Database
+migration `098_problem_bank_1084.sql` adds only this hundred to the duel pool;
+it must follow `097_problem_bank_984.sql`. Neither migration is automatically
+applied by the site deployment; an authorized production database owner must
+apply them. Geometry remains excluded from duel selection by trigger 092.
