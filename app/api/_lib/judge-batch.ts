@@ -357,7 +357,7 @@ export function buildBatchSubmission(
    in the request body: the stdin's "tests" array, escaped as a JSON string,
    UTF-8 encoded. A submission builds its small head and tail around those
    bytes in a Blob, and the tests are never parsed or copied as strings. */
-export type PreparedTests = { count: number; escaped: Uint8Array };
+export type PreparedTests = { count: number; escaped: Uint8Array<ArrayBuffer> };
 type PlainTest = { stdin: string; expected_output: string };
 
 const escapeJson = (s: string) => JSON.stringify(s).slice(1, -1);

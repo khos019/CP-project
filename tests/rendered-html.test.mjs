@@ -101,9 +101,9 @@ test("every class used in the markup has a CSS rule",async()=>{
   for(const file of files){
     const source=await readFile(new URL(file,dir),"utf8");
     for(const m of source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)){
-      const raw=(m[1]||m[2]||"").replace(/\$\{[^}]*\}/g," ");
+      const raw=(m[1]||m[2]||"").replace(/[a-zA-Z0-9_-]*\$\{[^}]*\}[a-zA-Z0-9_-]*/g," ");
       for(const cls of raw.split(/\s+/)){
-        // trailing "-" is the stub left by stripping a `${...}` interpolation
+        // Dynamic class tokens (such as l${level}) are removed above; static classes remain checked.
         if(cls&&!cls.endsWith("-")&&!defined.has(cls))missing.add(cls);
       }
     }
