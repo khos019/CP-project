@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { linkTo } from "./Chrome";
-import { FOUNDERS, ORGANIZERS, VOLUNTEERS, type Contributor, type Founder } from "./team-data";
+import { CONTRIBUTORS, FOUNDERS, ORGANIZERS, VOLUNTEERS, type Contributor, type Founder } from "./team-data";
 import { AwardList, MedalTally } from "./team-ui";
 
 type Lang = "uz" | "en";
@@ -17,10 +17,12 @@ const T = {
     title: "Bizning jamoa",
     lede: "AlgoYo‘lni quruvchi va rivojlantirayotgan odamlar.",
     statFounders: "Asoschilar",
+    statContributors: "Hissa qo‘shganlar",
     statOrganizers: "Tashkilotchilar",
     statVolunteers: "Ko‘ngillilar",
     founders: "Asoschilar",
     awards: "Yutuqlar",
+    contributors: "Hissa qo‘shganlar",
     organizers: "Kontest tashkilotchilari",
     volunteers: "Ko‘ngillilar",
     joinTitle: "Hissa qo‘shmoqchimisiz?",
@@ -31,10 +33,12 @@ const T = {
     title: "Our team",
     lede: "The people who build AlgoYo‘l and keep it growing.",
     statFounders: "Founders",
+    statContributors: "Contributors",
     statOrganizers: "Organizers",
     statVolunteers: "Volunteers",
     founders: "Founders",
     awards: "Achievements",
+    contributors: "Contributors",
     organizers: "Contest organizers",
     volunteers: "Volunteers",
     joinTitle: "Want to contribute?",
@@ -137,6 +141,7 @@ export function Team({ lang, openPerson }: { lang: Lang; openPerson: (h: string)
   }, []);
   const all: [string, number][] = [
     [t.statFounders, FOUNDERS.length],
+    [t.statContributors, CONTRIBUTORS.length],
     [t.statOrganizers, ORGANIZERS.length],
     [t.statVolunteers, VOLUNTEERS.length],
   ];
@@ -160,6 +165,15 @@ export function Team({ lang, openPerson }: { lang: Lang; openPerson: (h: string)
           {FOUNDERS.map((f) => <FounderCard key={f.name} f={f} lang={lang} openPerson={openPerson} />)}
         </div>
       </section>
+
+      {CONTRIBUTORS.length > 0 && (
+        <section className="team-section">
+          <h2 className="team-h2">{t.contributors}<span className="team-count mono">{CONTRIBUTORS.length}</span></h2>
+          <div className="tm-grid">
+            {CONTRIBUTORS.map((f) => <FounderCard key={f.name} f={f} lang={lang} openPerson={openPerson} />)}
+          </div>
+        </section>
+      )}
 
       <Group title={t.organizers} people={ORGANIZERS} lang={lang} openPerson={openPerson} />
       <Group title={t.volunteers} people={VOLUNTEERS} lang={lang} openPerson={openPerson} />

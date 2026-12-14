@@ -60,6 +60,22 @@ export const FOUNDERS: Founder[] = [
   },
 ];
 
+/* Contributors who helped build the site. Same card as a founder: photo,
+   role and awards. */
+export const CONTRIBUTORS: Founder[] = [
+  {
+    name: "Abduraupov Xumoyun",
+    handle: "abduraupovkhumayun",
+    photo: "/team/xumoyun.jpg",
+    role: { uz: "Hissa qo‘shuvchi", en: "Contributor" },
+    awards: [
+      { tone: "gold", rank: { uz: "1-o‘rin", en: "1st place" }, event: { uz: "Asosiy fan olimpiadasi", en: "Main Subject Olympiad" } },
+      { tone: "gold", rank: { uz: "Oltin", en: "Gold" }, event: KHWARIZMI },
+      { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "IZhO", en: "IZhO" } },
+    ],
+  },
+];
+
 /* Contest organizers: problem authors, testers, round coordinators.
  * e.g. { name: "Ali Valiyev", handle: "ali", role: { uz: "Masala muallifi", en: "Problem author" },
  *        note: { uz: "Raund #2", en: "Round #2" } } */
