@@ -413,6 +413,7 @@ export function SiteFooter({ lang, go }: { lang: Lang; go: Nav }) {
           {link("/contests", "contests", uz ? "Kontestlar" : "Contests")}
           {link("/leaderboard", "leaderboard", tr(lang,"algoYolApp.reyting_2"))}
           {link("/shop", "shop", tr(lang,"chrome.dokon"))}
+          {link("/team", "team", uz ? "Jamoa" : "Team")}
         </nav>
       </div>
       <div className="footer-base">
