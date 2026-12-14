@@ -17,7 +17,7 @@ export type Award = { tone: "gold" | "silver" | "bronze"; rank: Bi; event: Bi; c
 /* `photo` is a path under public/ (4:5 portrait, see public/team). `school`
    and `bio` are optional lines under the name, shown when filled in. */
 export type Founder = { name: string; handle?: string; photo?: string; role: Bi; school?: Bi; bio?: Bi; awards: Award[] };
-export type Contributor = { name: string; handle?: string; role: Bi; note?: Bi };
+export type Contributor = { name: string; handle?: string; photo?: string; role: Bi; note?: Bi };
 
 const FOUNDER_ROLE: Bi = { uz: "Asoschi", en: "Co-founder" };
 
