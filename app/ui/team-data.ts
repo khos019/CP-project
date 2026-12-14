@@ -11,48 +11,51 @@
  * nobody in it is not shown. */
 
 export type Bi = { uz: string; en: string };
-export type Award = { tone: "gold" | "silver" | "bronze"; rank: Bi; event: Bi };
-export type Founder = { name: string; handle?: string; role: Bi; awards: Award[] };
+/* `count` is how many times the same rank was won at the same event; the
+   medal tally above the list counts it that many times. */
+export type Award = { tone: "gold" | "silver" | "bronze"; rank: Bi; event: Bi; count?: number };
+/* `photo` is a path under public/ (4:5 portrait, see public/team). `school`
+   and `bio` are optional lines under the name, shown when filled in. */
+export type Founder = { name: string; handle?: string; photo?: string; role: Bi; school?: Bi; bio?: Bi; awards: Award[] };
 export type Contributor = { name: string; handle?: string; role: Bi; note?: Bi };
+
+const FOUNDER_ROLE: Bi = { uz: "Asoschi", en: "Co-founder" };
+
+const KHWARIZMI: Bi = {
+  uz: "Al-Xorazmiy xalqaro matematika va informatika olimpiadasi",
+  en: "Al-Khwarizmi International Mathematics and Informatics Olympiad",
+};
 
 export const FOUNDERS: Founder[] = [
   {
-    name: "Muxammadali",
-    role: { uz: "Hammuassis", en: "Co-founder" },
+    name: "Ozodbek",
+    handle: "khos",
+    photo: "/team/ozodbek.jpg",
+    role: FOUNDER_ROLE,
     awards: [
+      { tone: "silver", rank: { uz: "Kumush", en: "Silver" }, event: KHWARIZMI },
       { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "Info Cup 2025", en: "Info Cup 2025" } },
-      {
-        tone: "bronze", rank: { uz: "Bronza", en: "Bronze" },
-        event: {
-          uz: "Al-Xorazmiy xalqaro matematika va informatika olimpiadasi",
-          en: "Al-Khwarizmi International Mathematics and Informatics Olympiad",
-        },
-      },
+      { tone: "gold", rank: { uz: "1-o‘rin", en: "1st place" }, event: { uz: "STEM Republic", en: "STEM Republic" } },
+      { tone: "silver", rank: { uz: "2-o‘rin", en: "2nd place" }, event: { uz: "MSITF", en: "MSITF" } },
+      { tone: "bronze", rank: { uz: "3-o‘rin", en: "3rd place" }, event: { uz: "STEM Republic", en: "STEM Republic" }, count: 2 },
+    ],
+  },
+  {
+    name: "Muxammadali",
+    handle: "Muxammadali",
+    photo: "/team/muxammadali.jpg",
+    role: FOUNDER_ROLE,
+    awards: [
       {
         tone: "gold", rank: { uz: "1-o‘rin", en: "1st place" },
         event: { uz: "Respublika informatika olimpiadasi", en: "National Informatics Olympiad" },
       },
+      { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: KHWARIZMI },
+      { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "Info Cup 2025", en: "Info Cup 2025" } },
       {
         tone: "silver", rank: { uz: "2-o‘rin", en: "2nd place" },
         event: { uz: "Digital Generation tanlovi, respublika bosqichi", en: "Digital Generation Contest, republican stage" },
       },
-    ],
-  },
-  {
-    name: "Ozodbek",
-    role: { uz: "Hammuassis", en: "Co-founder" },
-    awards: [
-      {
-        tone: "silver", rank: { uz: "Kumush", en: "Silver" },
-        event: {
-          uz: "Al-Xorazmiy xalqaro matematika va informatika olimpiadasi",
-          en: "Al-Khwarizmi International Mathematics and Informatics Olympiad",
-        },
-      },
-      { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "Info Cup 2025", en: "Info Cup 2025" } },
-      { tone: "silver", rank: { uz: "2-o‘rin", en: "2nd place" }, event: { uz: "MSITF", en: "MSITF" } },
-      { tone: "gold", rank: { uz: "1-o‘rin", en: "1st place" }, event: { uz: "STEM Republic", en: "STEM Republic" } },
-      { tone: "bronze", rank: { uz: "3-o‘rin × 2", en: "3rd place × 2" }, event: { uz: "STEM Republic", en: "STEM Republic" } },
     ],
   },
 ];

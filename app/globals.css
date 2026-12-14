@@ -6145,18 +6145,98 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .play-kbd{display:inline-flex;align-items:center;gap:4px}
 
 /* ─── Jamoa (/team) ──────────────────────────────────────────────────── */
-.team-page{max-width:1040px;margin:0 auto}
-.team-hero{display:grid;gap:var(--s3);padding:var(--s6) 0 0}
-.team-hero .page-title{font-size:var(--t-h1);line-height:1.1}
-.team-hero .lp-lede{font-size:var(--t-body,17px)}
+.team-page{max-width:1080px;margin:0 auto}
+.team-hero{display:grid;gap:var(--s3);padding:var(--s6) 0 0;max-width:760px}
+.team-hero .page-title{font-size:var(--t-h1);line-height:1.08;text-wrap:balance}
+.team-hero .lp-lede{font-size:1.06rem}
 .team-story-body{
  display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s5);
- border-left:3px solid var(--green);padding-left:var(--s5);
+ border-left:3px solid var(--green);padding-left:var(--s5);margin-top:var(--s4);
 }
 .team-story-body p{margin:0;line-height:1.7;color:var(--ink)}
-.team-founder{padding:var(--s6)}
-.team-mark-lg{width:56px;height:56px;font-size:24px}
-.team-profile{margin-left:auto;font-size:var(--t-sm)}
+
+/* Medals: one gradient pair per tone, used by the disc, rim and star. */
+.medal{flex-shrink:0;display:block}
+.medal-gold{--m1:#f6cf57;--m2:#b07d0c}
+.medal-silver{--m1:#e3e7ee;--m2:#7d8799}
+.medal-bronze{--m1:#e7a36c;--m2:#94532a}
+.medal-ribbon{fill:var(--m2);opacity:.55}
+.medal-disc{fill:var(--m1)}
+.medal-rim{fill:none;stroke:var(--m2);stroke-width:1.1;opacity:.7}
+.medal-star{fill:var(--m2);opacity:.85}
+
+.medal-tally{list-style:none;margin:0;padding:0;display:flex;gap:var(--s3)}
+.medal-tally li{display:inline-flex;align-items:center;gap:4px}
+.medal-tally b{font-size:var(--t-sm);font-weight:700}
+
+.award-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.award-item{
+ display:grid;grid-template-columns:auto 1fr;gap:var(--s3);align-items:center;
+ padding:var(--s2) var(--s3);border-radius:var(--r-md);
+ background:color-mix(in srgb,var(--surface-2) 70%,transparent);
+ border:1px solid transparent;transition:border-color .15s,background .15s;
+}
+.award-item:hover{border-color:var(--line)}
+.award-text{display:grid;grid-template-columns:1fr auto;gap:var(--s3);align-items:center;min-width:0}
+.award-list .award-event{font-size:var(--t-sm);line-height:1.45}
+.award-list .award-rank{justify-self:end}
+.award-list-compact .award-item{padding:6px 0;background:none;border-radius:0;border:0;
+ border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.award-list-compact .award-item:last-child{border-bottom:0}
+
+/* A founder: large portrait beside the story of their medals. */
+.tf-list{display:grid;gap:var(--s7);margin-top:var(--s6)}
+.tf{
+ display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:var(--s7);align-items:center;
+ background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);
+ padding:var(--s5) var(--s7) var(--s5) var(--s5);
+}
+.tf-flip{grid-template-columns:1fr minmax(240px,360px);padding:var(--s5) var(--s5) var(--s5) var(--s7)}
+.tf-flip .tf-photo{order:2}
+.tf-photo{
+ margin:0;aspect-ratio:4/5;border-radius:var(--r-lg);overflow:hidden;position:relative;
+ background:var(--surface-2);
+ box-shadow:0 24px 48px -28px color-mix(in srgb,#000 55%,transparent);
+}
+.tf-photo::after{
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 10%,transparent);
+ background:linear-gradient(to top,color-mix(in srgb,var(--green) 22%,transparent),transparent 38%);
+}
+.tf-photo img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block;
+ transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.tf:hover .tf-photo img{transform:scale(1.035)}
+.tf-photo-initial{display:grid;place-items:center;height:100%;font-size:96px;font-family:var(--font-display);color:var(--green)}
+.tf-body{display:flex;flex-direction:column;min-width:0;padding:var(--s3) 0}
+.tf-role{
+ align-self:flex-start;display:inline-flex;align-items:center;
+ padding:4px 11px;border-radius:var(--r-full);
+ background:var(--green-wash);color:var(--green);
+ font-size:var(--t-xs);font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+}
+.tf-name{
+ margin:var(--s3) 0 var(--s2);font-family:var(--font-display);font-weight:700;
+ font-size:clamp(2rem,1.5rem + calc(1.8 * var(--vw)),3rem);line-height:1;letter-spacing:-.035em;
+}
+.tf-school{margin:0;color:var(--ink);font-weight:600}
+.tf-bio{margin:var(--s2) 0 0;color:var(--muted);line-height:1.65;max-width:56ch}
+.tf-awards-head{
+ display:flex;align-items:center;justify-content:space-between;gap:var(--s3);
+ margin:var(--s5) 0 var(--s3);padding-bottom:var(--s3);border-bottom:1px solid var(--line);
+}
+.tf-label{font-size:var(--t-xs);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.tf-profile{
+ margin-top:var(--s5);align-self:flex-start;display:inline-flex;gap:var(--s3);align-items:center;
+ color:var(--green);font-weight:600;font-size:var(--t-sm);text-decoration:none;
+}
+.tf-profile .mono{color:var(--muted);font-weight:500}
+.tf-profile:hover span:last-child{text-decoration:underline;text-underline-offset:3px}
+
+/* The landing page's smaller founder cards. */
+.founder-photo{width:56px;height:70px;border-radius:var(--r-md);object-fit:cover;object-position:50% 20%;flex-shrink:0}
+.founder-who .tf-role{justify-self:start;padding:2px 8px;font-size:10px}
+.founder-head .medal-tally{margin-left:auto}
+
 .team-count{
  font-size:var(--t-xs);color:var(--muted);padding:3px 10px;
  border:1px solid var(--line);border-radius:var(--r-full);
@@ -6175,7 +6255,29 @@ body[data-ads-quiet] > div[style*="--rdata"]{display:none!important}
 .team-person-who{display:grid;gap:2px;line-height:1.3;min-width:0}
 .team-person-who b{font-family:var(--font-display);font-weight:600}
 .team-person-who .muted{font-size:var(--t-xs)}
-.team-person-note{font-size:var(--t-sm);margin-top:var(--s1,4px)}
+.team-person-note{font-size:var(--t-sm);margin-top:var(--s1)}
+
+/* Closing band. */
+.team-outro{
+ margin-top:var(--s9);padding:var(--s8) var(--s6);text-align:center;
+ display:grid;justify-items:center;gap:var(--s4);
+ border:1px solid var(--line);border-radius:var(--r-xl);
+ background:
+  radial-gradient(ellipse 70% 90% at 50% 0%,color-mix(in srgb,var(--green) 16%,transparent),transparent 70%),
+  var(--surface);
+}
+.team-outro-mark{margin-bottom:var(--s2)}
+.team-outro h2{margin:0;font-size:var(--t-h2);letter-spacing:-.03em;text-wrap:balance}
+.team-outro p{margin:0;max-width:58ch;color:var(--muted);line-height:1.7}
+.team-outro-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s3);margin-top:var(--s3)}
+.team-outro-cta a.secondary{display:inline-flex;align-items:center;text-decoration:none}
+
 @media(max-width:860px){
  .team-story-body{grid-template-columns:1fr}
+ .tf,.tf-flip{grid-template-columns:1fr;gap:var(--s5);padding:var(--s4)}
+ .tf-flip .tf-photo{order:0}
+ .tf-photo{max-width:420px;width:100%;justify-self:center}
+ .award-text{grid-template-columns:1fr}
+ .award-list .award-rank{justify-self:start}
+ .team-outro{padding:var(--s7) var(--s4)}
 }
