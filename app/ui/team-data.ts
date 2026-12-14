@@ -48,7 +48,7 @@ export const FOUNDERS: Founder[] = [
     awards: [
       {
         tone: "gold", rank: { uz: "1-o‘rin", en: "1st place" },
-        event: { uz: "Respublika informatika olimpiadasi", en: "National Informatics Olympiad" },
+        event: { uz: "Asosiy fan olimpiadasi", en: "Main Subject Olympiad" },
       },
       { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: KHWARIZMI },
       { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "Info Cup 2025", en: "Info Cup 2025" } },
