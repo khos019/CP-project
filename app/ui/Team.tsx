@@ -1,6 +1,6 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages -- see the note in ./Chrome */
 
+import { useEffect } from "react";
 import { linkTo } from "./Chrome";
 import { FOUNDERS, ORGANIZERS, VOLUNTEERS, type Contributor, type Founder } from "./team-data";
 import { AwardList, MedalTally } from "./team-ui";
@@ -75,7 +75,12 @@ function FounderCard({ f, lang, openPerson }: { f: Founder; lang: Lang; openPers
               <span>{t.awards}</span>
               <MedalTally awards={f.awards} lang={lang} />
             </summary>
-            <AwardList awards={f.awards} lang={lang} compact />
+            {/* Opens over the portrait, not below it: the card keeps its size,
+                so nothing else in the grid moves. */}
+            <div className="tm-awards-panel">
+              <span className="tm-awards-title">{t.awards} · {f.name}</span>
+              <AwardList awards={f.awards} lang={lang} compact />
+            </div>
           </details>
         )}
         {f.handle && <span className="tm-handle mono">@{f.handle}</span>}
@@ -114,6 +119,22 @@ function Group({ title, people, lang, openPerson }: { title: string; people: Con
 
 export function Team({ lang, openPerson }: { lang: Lang; openPerson: (h: string) => void }) {
   const t = T[lang];
+  /* An open awards panel covers its card's photo; a click anywhere else, or
+     Escape, folds it away again, and so does opening another one. */
+  useEffect(() => {
+    const close = (keep?: Element | null) =>
+      document.querySelectorAll<HTMLDetailsElement>("details.tm-awards[open]").forEach((d) => {
+        if (d !== keep) d.open = false;
+      });
+    const onDown = (e: PointerEvent) => close((e.target as Element | null)?.closest?.("details.tm-awards"));
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
   const all: [string, number][] = [
     [t.statFounders, FOUNDERS.length],
     [t.statOrganizers, ORGANIZERS.length],
