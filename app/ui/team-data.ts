@@ -74,6 +74,17 @@ export const CONTRIBUTORS: Founder[] = [
       { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "IZhO", en: "IZhO" } },
     ],
   },
+  {
+    name: "Shahruz Erkinov",
+    handle: "shahruzerkinov3210",
+    photo: "/team/shahruz.jpg",
+    role: { uz: "Hissa qo‘shuvchi", en: "Contributor" },
+    awards: [
+      { tone: "silver", rank: { uz: "2-o‘rin", en: "2nd place" }, event: { uz: "Asosiy fan olimpiadasi", en: "Main Subject Olympiad" } },
+      { tone: "gold", rank: { uz: "Oltin", en: "Gold" }, event: KHWARIZMI },
+      { tone: "gold", rank: { uz: "Oltin", en: "Gold" }, event: { uz: "Umar Xayyom olimpiadasi", en: "Omar Khayyam Olympiad" } },
+    ],
+  },
 ];
 
 /* Contest organizers: problem authors, testers, round coordinators.
