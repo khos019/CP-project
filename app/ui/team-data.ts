@@ -85,6 +85,16 @@ export const CONTRIBUTORS: Founder[] = [
       { tone: "gold", rank: { uz: "Oltin", en: "Gold" }, event: { uz: "Umar Xayyom olimpiadasi", en: "Omar Khayyam Olympiad" } },
     ],
   },
+  {
+    name: "Jahonali Xaydaraliyev",
+    photo: "/team/jahon.jpg",
+    role: { uz: "Hissa qo‘shuvchi", en: "Contributor" },
+    awards: [
+      { tone: "silver", rank: { uz: "Kumush", en: "Silver" }, event: { uz: "IOI", en: "IOI" } },
+      { tone: "gold", rank: { uz: "Oltin", en: "Gold" }, event: { uz: "IZhO", en: "IZhO" } },
+      { tone: "bronze", rank: { uz: "Bronza", en: "Bronze" }, event: { uz: "APIO", en: "APIO" } },
+    ],
+  },
 ];
 
 /* Contest organizers: problem authors, testers, round coordinators.
